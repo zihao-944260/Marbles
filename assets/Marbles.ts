@@ -1,3 +1,4 @@
+import {Teacher} from './Teacher';
 import {schoolSupplies} from './Stationery';
 import {Menu,GameButton} from './Menu';
 import {Sound} from './Sound';
@@ -31,15 +32,16 @@ function cut(p:number[]){
   if(i<0)break;ids.splice(i,1);
  }return tri;
 }
-type Ribbon={node:Node,mat:Material,params:Vec4,opacity:number};
-type Ball=Body & {red:number,ball:Node,shade:Node,mat:Material,trail:Ribbon,echo:Ribbon,fade:number,rotation:Quat,flash:number,travel:number,inX:number,inY:number,emission:number};
+type Ball=Body & {red:number,ball:Node,shade:Node,mat:Material,rotation:Quat,flash:number,dustDistance:number};
 const pull=184,dead=12;
+const trailCapacity=36,impactCapacity=28;
 @ccclass('Marbles')
 export class Marbles extends Component{
  private ink:EffectAsset;private atlas:Texture2D;private paint:Material;private root:Node;
  private acting=new Acting();
  private sound=new Sound();
  private menu:Menu;
+ private teacher:Teacher;
  private icons:Node[]=[];
  private supplies:MeshRenderer[]=[];
  private models=new Map<string,ReturnType<typeof utils.createMesh>>();
@@ -60,6 +62,7 @@ export class Marbles extends Component{
  private picked:Ball=null;private power=Skill.Normal;
  private cast:Ball=null;private skill=Skill.Normal;private fired=-10;
  private impactTime=-10;private impactX=0;private impactY=0;
+ private patrolLabel:Label;
  private buttons:Label[]=[];private callout:Label;
  private hit=-1;private hx=0;private hy=0;private dx=0;private dy=0;private extra=0;
  private ready=false;private width=0;private height=0;private lens:Camera;private panorama:Node;private scenery:Material;private viewportHeight=1;private screenPolicy=-1;private burst:Label;private touch=-1;
@@ -84,7 +87,7 @@ export class Marbles extends Component{
   this.fitScreen();
   resources.load('Inked',EffectAsset,(err,ink)=>{if(err)throw err;this.ink=ink;
    resources.load('atlas/texture',Texture2D,(err,atlas)=>{if(err)throw err;this.atlas=atlas;
-    resources.load('room/texture',Texture2D,(err,room)=>{if(err)throw err;resources.load(['actors/texture','back/texture','fans/texture'],Texture2D,(error,textures)=>{
+    resources.load('room/texture',Texture2D,(err,room)=>{if(err)throw err;resources.load(['actors/texture','back/texture','fans/texture','teacher/texture'],Texture2D,(error,textures)=>{
      if(error)throw error;this.init(room,textures)
     })})})})
  }
@@ -177,6 +180,7 @@ export class Marbles extends Component{
   this.clock=this.label(836,36,35);this.counts=[this.label(181,63,79),this.label(1485,63,79)];
   this.burst=this.label(0,0,69);this.burst.color=new Color(255,228,87);this.burst.node.angle=12;
   let overlay=new Node('Aim and sparks');overlay.layer=Layers.Enum.UI_2D;overlay.parent=this.node;overlay.addComponent(UITransform);this.g=overlay.addComponent(Graphics);
+  this.patrolLabel=this.label(857,89,29);this.patrolLabel.color=new Color(255,233,150);
   this.buttons=[1425,1581].map(x=>this.label(x,856,46));
   this.callout=this.label(1110,83,40);this.callout.node.angle=6;
   this.title=this.label(mid,383,78);this.summary=this.label(mid,477,36);
@@ -188,15 +192,16 @@ export class Marbles extends Component{
    let red=+(i>=5),mat=this.material(this.atlas,1,red);
    let ball=new Node(red?'Ruby':'Lagoon');ball.parent=this.root;
    let renderer=ball.addComponent(MeshRenderer);renderer.mesh=sphere;renderer.setSharedMaterial(mat,0);
-   const ribbon=()=>{
-    const mat=this.material(this.atlas,3,red);
-    const node=this.plane('Streak',mat,160,27);node.active=false;
-    return {node,mat,params:new Vec4(3,red,0,1),opacity:0};
-   };
-   this.balls.push({ball,trail:ribbon(),echo:ribbon(),fade:0,shade:this.plane('Caustic',shadows[red],71,48),x:0,y:0,vx:0,vy:0,red,mat,fall:0,
-    rotation:new Quat(),rollX:0,rollY:0,spin:0,flash:0,travel:0,inX:0,inY:0,emission:0});
+   this.balls.push({ball,shade:this.plane('Caustic',shadows[red],71,48),x:0,y:0,vx:0,vy:0,red,mat,fall:0,
+    rotation:new Quat(),rollX:0,rollY:0,spin:0,flash:0,dustDistance:0});
   }
   const field=this.root.children.slice(fieldStart);
+  // Pool outside the menu visibility group so hidden puffs stay hidden.
+  for(let i=0;i<trailCapacity+impactCapacity;i++){
+   const mat=this.material(this.atlas,3.25);
+   const node=this.plane('Chalk dust',mat,1,1);node.active=false;
+   this.chalk.push({node,mat,params:new Vec4(3.25,0,0,0),born:0,x:0,y:0,size:0,opacity:0,dx:0,dy:0,life:0,lift:0});
+  }
   const show=(home:boolean)=>{
    this.reset(home);
    for(const n of portraits)n.active=home;
@@ -207,6 +212,7 @@ export class Marbles extends Component{
    }
   };
   this.menu=new Menu(this.node,this.sound,show,(x,y)=>this.gameHit(x,y),key=>this.gameClick(key));
+  this.teacher=new Teacher(this.node,textures[3]);
   show(true);this.ready=true;
   input.on(Input.EventType.TOUCH_START,this.press,this);input.on(Input.EventType.TOUCH_MOVE,this.move,this);
   input.on(Input.EventType.TOUCH_END,this.release,this);input.on(Input.EventType.TOUCH_CANCEL,this.cancel,this);
@@ -214,17 +220,18 @@ export class Marbles extends Component{
  onDestroy(){input.off(Input.EventType.TOUCH_START,this.press,this);
 input.off(Input.EventType.TOUCH_MOVE,this.move,this);
 input.off(Input.EventType.TOUCH_END,this.release,this);
-input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();this.models.forEach(mesh=>mesh.destroy());this.propPaint.forEach(mat=>mat.destroy())}
+input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();this.chalk.forEach(p=>p.mat.destroy());this.models.forEach(mesh=>mesh.destroy());this.propPaint.forEach(mat=>mat.destroy())}
  private reset(home=false){
   const previous=this.match.layout;
   this.sound.reset();
-  for(const s of this.sparks)s.birth=-10;
+  this.teacher.reset();
+  for(const puff of this.chalk)puff.node.active=false;
   this.cast=null;this.skill=0;this.fired=this.impactTime=-10;
   this.acting=new Acting();this.remainder=0;this.moving=false;
   this.touch=-1;this.heavy=null;this.match=new Match();this.ai=null;this.aimTime=-1;this.turnTime=this.t;this.hit=-1;this.power=0;this.picked=null;
   const spots=[[361,680],[720,651],[1236,649],[545,454],[648,578],[531,338],[790,359],[1148,343],[972,495]];
   this.balls.forEach((b,i)=>{let [x,y]=spots[i];Object.assign(b,desk(x,y+28),
-   {vx:0,vy:0,fall:0,rollX:0,rollY:0,spin:0,flash:0,travel:0,inX:0,inY:0,emission:0});b.fade=0;b.trail.node.active=b.echo.node.active=false;Quat.identity(b.rotation)});
+   {vx:0,vy:0,fall:0,rollX:0,rollY:0,spin:0,flash:0,dustDistance:0});Quat.identity(b.rotation)});
   this.match.layout=home?previous:arrange(this.balls,previous);
   if(home)for(const model of this.supplies)model.node.active=false;
   else this.drawSupplies();
@@ -278,22 +285,23 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
  private gameHit(x:number,y:number):GameButton{
   if(Math.hypot(x-85,y-852)<90)return 'reset';
   if(this.match.result)return Math.abs(x-mid)<175&&Math.abs(y-587)<53?'again':null;
-  if(this.moving||this.match.side)return null;
+  if(this.moving||this.match.side||this.match.patrolling)return null;
   if(Math.hypot(x-1425,y-857)<76&&!this.match.cooldown(0,Skill.Fire))return 'fire';
   if(Math.hypot(x-1581,y-855)<76&&!this.match.cooldown(0,Skill.Steel))return 'steel';
   return null;
  }
  private gameClick(key:GameButton){
   if(key==='reset'||key==='again'){this.reset();return}
+  if(this.match.patrolling)return;
   const p=key==='fire'?Skill.Fire:Skill.Steel;
   this.power=this.power===p?0:p;
  }
  private press(e:EventTouch){
   this.sound.startMusic();
-  if(this.touch!==-1)return;
+  if(this.touch!==-1||this.teacher.active)return;
   let {x,y}=this.point(e);
   if(this.menu.press(e.getID(),x,y))return;
-  if(this.match.result||this.moving||this.match.side)return;
+  if(this.match.result||this.moving||this.match.side||this.acting.reacting(this.t))return;
   let best=72;
   for(const b of this.balls){
    const a=screen(world(b.x,b.y,R)),d=Math.hypot(x-a.x,y-a.y);
@@ -317,7 +325,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   // Invert the perspective derivative at the centre of the selected marble.
   const a=screen(world(b.x,b.y,R));
   const y=this.dy/(.6+.8*(a.y-cy)/F),x=this.dx-.8*(a.x-mid)*y/F;
-  const q=this.charge(),v=maxSpeed[this.power]*q*(.55+.45*q);
+  const q=this.charge(),v=maxSpeed[this.power]*this.match.limit*q*(.55+.45*q);
   const k=v/(Math.hypot(x,y)||1);
   return {vx:x*k,vy:y*k};
  }
@@ -336,7 +344,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
  private launch(b:Ball){
   if(!this.match.use(this.power))this.power=Skill.Normal;
   this.cast=this.power?b:null;this.skill=this.power;this.fired=this.t;this.impactTime=-10;
-  Object.assign(b,this.velocity(b));this.moving=true;b.travel=0;
+  Object.assign(b,this.velocity(b));this.moving=true;b.dustDistance=0;
   this.sound.launch(this.power,this.charge());
   this.acting.shoot(b.red,this.t,b.vx,speed(b),this.power);
   this.heavy=this.power===2?b:null;this.power=0;
@@ -353,7 +361,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   // Map the chosen table direction and speed back to the player's drag controls.
   const a=screen(world(b.x,b.y,R)),y=Math.sin(shot.angle);
   const u=Math.cos(shot.angle)+.8*(a.x-mid)*y/F,v=y*(.6+.8*(a.y-cy)/F);
-  const q=(Math.sqrt(.55*.55+1.8*shot.force/maxSpeed[shot.skill])-.55)/.9;
+  const q=(Math.sqrt(.55*.55+1.8*shot.force/(maxSpeed[shot.skill]*this.match.limit))-.55)/.9;
   const f=Math.min(1,(this.t-this.aimTime)/.72);
   const amount=q*f*(2-f),scale=(dead+amount*(pull-dead))/Math.hypot(u,v);
   this.dx=u*scale;this.dy=v*scale;
@@ -362,72 +370,79 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   if(this.t-this.aimTime>=.9)this.launch(b);
  }
  private heavy:Ball=null;
- private sparks=Array.from({length:40},()=>({x:0,y:0,u:0,v:0,birth:-10,life:0,kind:0,width:0}));
- private sparkIndex=0;
- // Emit at fixed distances on the physics path. Marks drift outwards and stay
- // behind the marble when it changes direction.
- private shed(b:Ball,v:number){
-  if(v<690||b.fall)return;
-  const skill=b===this.cast?this.skill:0;
-  const spacing=skill===Skill.Fire?24:skill?37:52;
-  b.emission+=v*tick;
-  if(b.emission<spacing)return;
-  b.emission-=spacing;
-  const i=this.sparkIndex++,s=this.sparks[i%this.sparks.length];
-  const u=b.vx/v,w=b.vy/v,side=(i%2?1:-1),off=side*(15+13*Math.sin(i*7.4));
-  const drift=side*(70+38*Math.cos(i*4.2));
-  s.x=b.x-u*24-w*off;s.y=b.y-w*24+u*off;
-  s.u=-u*85-w*drift;s.v=-w*85+u*drift;
-  s.life=(skill?.24:.17)+.033*Math.sin(i*3.9);s.birth=this.t-this.remainder;
-  s.kind=skill?skill+1:b.red;s.width=(skill?5.1:3.6)+1.2*Math.cos(i*2.3);
+ private chalk:{node:Node,mat:Material,params:Vec4,born:number,x:number,y:number,
+  dx:number,dy:number,size:number,life:number,opacity:number,lift:number}[]=[];
+ private chalkIndex=0;
+ private impactIndex=0;
+ // Both teams disturb the same chalk. Sample by distance in the fixed-step
+ // simulation, then let each patch drift independently of the moving ball.
+ private shedChalk(b:Ball){
+  const v=speed(b);
+  if(v<420)return;
+  b.dustDistance+=v*tick;
+  if(b.dustDistance<24)return;
+  const i=this.chalkIndex++,p=this.chalk[i%trailCapacity];
+  const size=.5+.5*Math.sin(i*2.39),side=Math.sin(i*4.13+.3);
+  const strength=Math.min(1,(v-420)/970);
+  b.dustDistance-=26+7*Math.sin(i*1.75);
+  const u=b.vx/v,w=b.vy/v;
+  p.x=b.x-u*28-w*side*7;
+  p.y=b.y-w*28+u*side*7;
+  p.dx=-u*10-w*side*13;p.dy=-w*10+u*side*13;
+  p.opacity=strength*(.63+.24*size);
+  p.born=this.t-this.remainder;
+  p.life=.14+.075*strength+.035*size;
+  p.size=(33+23*size)*(.65+.35*strength);
+  p.params.y=i%31;
+  p.node.angle=side*18;
+  p.node.active=true;
  }
- private drawSparks(){
-  const g=this.g;
-  for(const s of this.sparks){
-   const age=this.t-s.birth;
-   if(age<0||age>=s.life)continue;
-   const f=age/s.life,p=screen(world(s.x+s.u*age,s.y+s.v*age,R+f*(s.kind===2?49:19)));
-   const r=p.k*s.width*(1-f*f),x=p.x-mid,y=cy-p.y;
-   const a=215*(1-f*f);
-   g.fillColor=s.kind===2?new Color(255,187,32,a):s.kind===1?new Color(255,137,77,a):
-    s.kind===3?new Color(219,249,255,a):new Color(112,247,255,a);
-   g.moveTo(x-r,y);g.lineTo(x,y+r*1.48);g.lineTo(x+r,y);g.lineTo(x,y-r*1.48);g.close();g.fill();
+ // Use the normal closing speed, so grazing hits raise less dust. Reserve
+ // separate slots so a fast rolling ball cannot erase a fresh impact.
+ private splashChalk(b:Ball,other:Ball|null,v:number,x:number,y:number){
+  const mass=this.heavy&&(this.heavy===b||this.heavy===other)?1.22:1;
+  const force=Math.min(1,(v-35)*mass*(other?1:.72)/2150);
+  const power=Math.pow(force,.76);
+  const count=2+Math.round(12*power);
+  const normal=Math.atan2(b.y-y,b.x-x);
+  const reach=37+169*power;
+  for(let j=0;j<count;j++){
+   const i=this.impactIndex++,p=this.chalk[trailCapacity+i%impactCapacity];
+   // Start along the two tangents, then fan out with unequal heights.
+   const side=j%2?1:-1;
+   const spread=(Math.floor(j/2)*.618034+.5)%1-.5;
+   const angle=normal+side*Math.PI*.5+spread*(1.65+power)+.11*Math.sin(i*3.9);
+   const distance=reach*(j<2?1:.63+.27*Math.sin(i*2.37));
+   const seed=.5+.5*Math.sin(i*4.27);
+   p.born=this.t-this.remainder;
+   p.x=x;p.y=y;p.dx=Math.cos(angle)*distance;p.dy=Math.sin(angle)*distance;
+   p.lift=(10+48*power)*(.52+.48*seed);
+   p.size=(17+21*power)*(.72+.56*seed);
+   p.life=.21+.16*power+.06*seed;
+   p.opacity=.76+.21*seed;
+   p.params.y=i%31;p.node.angle=side*(15+seed*39);
+   p.node.active=true;
   }
  }
- private ribbon(b:Ball,vx:number,vy:number,atContact=false){
-  const v=Math.hypot(vx,vy);
-  const {node,params,mat}=b.trail;
-  node.active=false;
-  if(v<225||!b.travel)return;
-  const skill=b===this.cast?this.skill:0;
-  const d=Math.min(b.travel,skill?535:414,(v-180)*(skill?.29:.235));
-  const point=world(b.x,b.y,R),end=world(b.x-vx*d/v,b.y-vy*d/v,R);
-  const a=screen(point),tail=screen(end);
-  const dx=a.x-tail.x,dy=a.y-tail.y,len=Math.hypot(dx,dy);
-  const gap=atContact?0:R*a.k*.78;
-  if(len<=gap+4)return;
-  const depth=Math.min(-point.z,-end.z)+5;
-  const half=.5*(1+gap/len),strength=Math.min(1,(v-225)/705);
-  this.place(node,a.x-dx*half,a.y-dy*half,depth);
-  const width=skill===Skill.Fire?2.48:skill?2.1:1.86;
-  node.setScale(depth/F*(len-gap)/320,depth/F*a.k*width*(.58+.42*strength),1);
-  node.angle=-Math.atan2(dy,dx)*180/Math.PI;
-  params.x=3;params.y=skill?skill+1:b.red;params.z=(this.t%60)*18;params.w=strength*Math.min(1,(len-gap)/40);
-  mat.setProperty('params',params);node.active=true;
- }
- // Keep the incoming streak briefly after a bounce, without rotating it into the new path.
- private breakTrail(b:Ball){
-  // Reproject at the exact collision instead of freezing the previous frame.
-  this.ribbon(b,b.inX,b.inY,true);
-  b.travel=b.emission=0;
-  if(!b.trail.node.active)return;
-  b.trail.opacity=b.trail.params.w;
-  const incoming=b.trail;b.trail=b.echo;b.echo=incoming;
-  b.trail.node.active=false;b.fade=.19;
+ private drawChalk(){
+  for(const p of this.chalk){
+   if(!p.node.active)continue;
+   const age=Math.max(0,(this.t-p.born)/p.life);
+   if(age>=1){p.node.active=false;continue}
+   const travel=p.lift?1-(1-age)**3:age;
+   const height=p.lift?R*(1-age)+4*p.lift*age*(1-age):15+age*20;
+   const scale=p.size*(p.lift?.74+.8*travel:.8+.55*age);
+   p.node.setPosition(world(p.x+travel*p.dx,p.y+travel*p.dy,height));
+   p.node.setScale(scale,scale*.82,1);
+   p.params.z=age;
+   p.params.w=p.opacity*(1-age*age)*Math.min(1,age*15);
+   p.mat.setProperty('params',p.params);
+  }
  }
  private contact=(victim:Ball,other:Ball|null,v:number,x:number,y:number,kind?:string)=>{
-  this.breakTrail(victim);if(other)this.breakTrail(other);
+  if(v>35){victim.dustDistance=0;if(other)other.dustDistance=0}
   if(v<35)return;
+  this.splashChalk(victim,other,v,x,y);
   this.sound.contact(v,!other,kind);
   const p=screen(world(x,y,R)),strength=Math.min(1,v/1350);
   if(this.cast&&(victim===this.cast||other===this.cast)&&this.t-this.impactTime>.24){
@@ -442,10 +457,9 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   slide(this.match.layout);
   for(const b of this.balls){
    if(b.fall>=.42)continue;
-   b.inX=b.vx;b.inY=b.vy;
    const out=b.fall;advance(b,tick);
-   const v=speed(b);b.travel+=v*tick;this.shed(b,v);
-   if(!out&&b.fall){this.breakTrail(b);this.sound.drop(this.t);this.acting.drop(b.red,this.t,b.x)}
+   if(!b.fall)this.shedChalk(b);
+   if(!out&&b.fall){this.sound.drop(this.t);this.acting.drop(b.red,this.t,b.x)}
 
    // World-space angular velocity = table normal cross rolling velocity / radius.
    const axis=this.axis.set(b.rollY/R,.6*b.rollX/R+.8*b.spin,-.8*b.rollX/R+.6*b.spin);
@@ -512,12 +526,24 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   const blue=new Color(112,232,255),red=new Color(255,147,107);
   this.clock.color=result?gold:side?red:blue;
   this.clock.string='第'+round+'回合  '+(result?'已结束':side?'红方 AI':'蓝方 · 你');
+  const patrol=this.match.patrolling;
+  this.patrolLabel.node.active=patrol;
+  if(patrol){
+   this.patrolLabel.string='老师巡视中 · 禁用技能 · 力度上限 60%';
+   g.fillColor=black;g.roundRect(-299,cy-113,598,48,16);g.fill();
+   const x=-266,y=cy-89;
+   g.fillColor=white;g.moveTo(x-22,y);g.quadraticCurveTo(x,y+25,x+22,y);
+   g.quadraticCurveTo(x,y-25,x-22,y);g.fill();
+   dot(mid+x+5*Math.sin(this.t*3),89,9,red);
+   dot(mid+x+5*Math.sin(this.t*3),89,5,black);
+  }
   const selected=this.power||this.skill;
   // Count unavailable blue turns, excluding the shot already in flight.
   const remaining=(skill:Skill)=>Math.max(0,this.match.cooldown(0,skill)-(side||this.moving?1:0));
   this.buttons.forEach((l,i)=>{
    const turns=remaining(i+1);
-   l.node.active=!result&&turns>0;
+   l.node.active=!result&&(patrol||turns>0);
+   if(patrol){l.string='禁';return}
    if(turns)l.string=String(turns);
   });
   this.callout.node.active=!result&&!!selected;
@@ -548,6 +574,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   }
   [1425,1581].forEach((x,i)=>{
    const cd=remaining(i+1);
+   if(patrol){dot(x,856,74,new Color(23,16,24,208));ring(x,856,65,red,5);return}
    if(side||this.moving||cd)dot(x,856,74,new Color(23,16,24,cd?192:145));
    if(cd){
     g.lineWidth=8;g.strokeColor=gold;g.arc(x-mid,cy-856,66,Math.PI/2,Math.PI/2-(3-cd)*2*Math.PI/3,false);g.stroke();
@@ -557,7 +584,6 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    const d=this.menu.depth(this.power===1?'fire':'steel');
    ring(this.power===1?1425:1581,856+9*d,76*(1-.15*d),gold,8);
   }
-  this.drawSparks();
   if(selected)this.effects(selected);
   if(this.picked){
    const b=this.picked,a=screen(world(b.x,b.y,R)),q=this.charge(),r=R*a.k+15;
@@ -571,7 +597,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
     g.moveTo(tx+ux*10,ty-uy*10);g.lineTo(tx-ux*7+uy*10,ty+uy*7+ux*10);
     g.lineTo(tx-ux*7-uy*10,ty+uy*7-ux*10);g.close();g.fill();g.stroke();
     const tint=q>.85?new Color(82,255,255):gold;
-    g.lineWidth=10;g.strokeColor=tint;g.arc(a.x-mid,cy-a.y,r,Math.PI/2,Math.PI/2-q*2*Math.PI,false);g.stroke();
+    g.lineWidth=10;g.strokeColor=tint;g.arc(a.x-mid,cy-a.y,r,Math.PI/2,Math.PI/2-q*this.match.limit*2*Math.PI,false);g.stroke();
     const ghost={...b,...this.velocity(b)};
     const copy=this.match.layout.map(p=>({...p}));
     const preview=[ghost];
@@ -685,6 +711,14 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    if(this.menu.home)this.cover(dt);
    this.sound.menu(dt);return;
   }
+  if(this.teacher.active){
+   this.teacher.update(dt);
+   if(!this.teacher.active){
+    this.match.beginPatrol();this.power=Skill.Normal;
+    this.acting.patrol(this.t);this.sound.patrol(true);
+   }
+   return;
+  }
   this.t+=dt;
   if(this.match.side&&!this.moving&&!this.match.result)this.computer();
   const inFlight=this.moving;
@@ -692,18 +726,17 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   while(this.remainder>=tick){if(this.moving)this.step();this.remainder-=tick}
   if(inFlight)this.drawSupplies();
   if(inFlight&&!this.moving){
+   const patrol=this.match.patrolling;
    this.cast=null;this.skill=0;this.match.settle(this.balls);
+   if(patrol&&!this.match.patrolling){
+    this.acting.leave(this.t);this.sound.patrol(false);
+   }
+   if(!this.match.result&&!this.match.side)this.teacher.betweenRounds(this.match.round);
    this.turnTime=this.t;this.aimTime=-1;this.heavy=null;
   }
+  this.drawChalk();
   let fastest=0;
   for(const b of this.balls){
-   b.trail.node.active=false;
-   if(b.fade>0){
-    b.fade=Math.max(0,b.fade-dt);
-    b.echo.node.active=b.fade>0;
-    b.echo.params.w=Math.pow(b.fade/.19,1.6)*.84*b.echo.opacity;
-    b.echo.mat.setProperty('params',b.echo.params);
-   }
    b.ball.active=b.fall<.42;b.shade.active=!b.fall;if(!b.ball.active)continue;
    const point=world(b.x,b.y,R);point.y-=b.fall*b.fall*2600;
    b.ball.setPosition(point);b.ball.setRotation(b.rotation);
@@ -713,7 +746,6 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    const a=screen(point);this.place(b.shade,a.x+31*a.k,a.y+40*a.k,-point.z-24,a.k);
    const v=speed(b);
    if(!b.fall)fastest=Math.max(fastest,v);
-   if(!b.fall&&v>225)this.ribbon(b,b.vx,b.vy);
   }
   this.sound.update(this.t,fastest);
   for(let side=0;side<2;side++){

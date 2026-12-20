@@ -254,5 +254,38 @@
     "url": "db://assets/Stationery.ts",
     "value": {},
     "versionCode": 1
+  },
+  "46ae4389-cb2a-40ae-986e-1bd38a003461": {
+    "url": "db://assets/Blue.ts",
+    "value": {},
+    "versionCode": 1
+  },
+  "f130fb2b-3ff3-4c0b-bb8e-e1353cc617a4": {
+    "url": "db://assets/Teacher.ts",
+    "value": {},
+    "versionCode": 1
+  },
+  "72ec08d5-cb36-4558-ad4f-0d6acf2e3c90": {
+    "url": "db://assets/resources/teacher.png",
+    "value": {
+      "depends": []
+    },
+    "versionCode": 1
+  },
+  "72ec08d5-cb36-4558-ad4f-0d6acf2e3c90@6c48a": {
+    "url": "db://assets/resources/teacher.png@6c48a",
+    "value": {
+      "depends": [
+        "72ec08d5-cb36-4558-ad4f-0d6acf2e3c90"
+      ]
+    },
+    "versionCode": 1
+  },
+  "fb6b7c05-652e-4255-8c5e-ced15d011721": {
+    "url": "db://assets/resources/sfx/heels.mp3",
+    "value": {
+      "depends": []
+    },
+    "versionCode": 1
   }
 }

@@ -31,6 +31,7 @@ CCProgram desk-vs %{
   out vec3 v_n;
   out vec3 v_core;
   out vec3 v_eye;
+  uniform Paint { vec4 params; };
   vec4 vert () {
     vec4 p = cc_matWorld * vec4(a_position,1.);
     v_core = a_normal;
@@ -38,6 +39,13 @@ CCProgram desk-vs %{
     v_eye = cc_cameraPos.xyz-p.xyz;
     v_uv = a_texCoord;
     vec4 clip = cc_matViewProj*p;
+    if(params.x==3.25){
+      // Keep the soft edges of low chalk puffs from clipping into the desk.
+      // Preserve screen-space UVs by replacing only normalized depth.
+      float scale=-885./dot(p.xyz,vec3(0.,.8,.6));
+      vec4 onDesk=cc_matViewProj*vec4(p.xyz*scale,1.);
+      clip.z=onDesk.z*clip.w/onDesk.w;
+    }
     v_projected = vec3(v_uv,1.)*clip.w;
     return clip;
   }
@@ -129,42 +137,29 @@ CCProgram desk-fs %{
       vec3 glow = mix(vec3(.34,1.,1.),vec3(1.,.35,.08),params.y);
       return vec4(mix(vec3(.19,.06,.13),glow,clamp(shine*2.,0.,1.)),max(shade,shine));
     }
-    // Clear glass, flickering flames or polished steel. The edges dissolve
-    // independently, so even a short trail has a bright root and a soft tail.
-    float t = v_uv.x;
-    float y = q.y;
-    float phase = params.z;
-    bool fire = params.y>1.5 && params.y<2.5;
-    bool steel = params.y>2.5;
-    vec3 rim = params.y<.5 ? vec3(.015,.38,1.) : vec3(1.,.08,.015);
-    vec3 light = params.y<.5 ? vec3(.04,.96,1.) : vec3(1.,.60,.08);
-    float wave = sin(12.*t+phase);
-    float taper = .085+.59*t;
-    if(fire){
-      y+=(1.-t)*(.13*wave+.06*sin(t*24.+1.6*phase));
-      taper+=.07*wave+.04*sin(25.*t+phase);
-      light=vec3(1.,.76,.035);
-      rim=vec3(1.,.065,.005);
+    // Warm mineral chalk: lit upper edges, powdery interior and loose grains.
+    float age=params.z;
+    float seed=params.y;
+    vec2 uv=q/(1.-.36*age);
+    float jitter=fract(seed*.61803)-.5;
+    float a=length(uv-vec2(jitter*.26,-.035))-.38-.14*jitter;
+    float b=length(uv-vec2(-.29,.055+jitter*.23))-.26+.09*jitter;
+    float c=length(uv-vec2(.32,.1-jitter*.17))-.23;
+    float d=min(a,min(b,c));
+    vec2 cell=floor(q*26.+seed);
+    float grain=fract(52.982*fract(dot(cell,vec2(.06711,.00584))));
+    float density=1.-smoothstep(-.19,.115,d+(.5-grain)*(.12+.32*age));
+    float mist=1.-smoothstep(.08,.48,d);
+    float cloud=(.14*mist+.86*density)*(.74+.26*grain)*(1.-smoothstep(.2,.89,age));
+    float powder=0.;
+    for(int i=0;i<7;i++){
+      float n=seed*7.+float(i);
+      vec2 dir=fract(vec2(.75488,.56984)*n+.31)*2.-1.;
+      vec2 pos=dir*(.52+.41*age);
+      float r=(.022+.036*fract(n*.347))*(1.-.58*age);
+      powder=max(powder,1.-smoothstep(r*.4,r+.024,length(q-pos)));
     }
-    float w=abs(y)/max(.07,taper);
-    float halo=1.-smoothstep(.21,1.,abs(y));
-    float body=1.-smoothstep(.52,1.08,w);
-    float core=1.-smoothstep(.035,.32,w);
-    float rail=abs(abs(y)-(.34+.38*t+.045*wave));
-    float line=(1.-smoothstep(.004,.056,rail))*smoothstep(.14,.66,t+.13*y);
-    if(steel){
-      rim=vec3(.08,.23,.73);
-      light=vec3(.54,.85,1.);
-      core=max(core,1.-smoothstep(.01,.105,abs(w-.49)));
-      line=max(line,.85*(1.-smoothstep(.01,.054,abs(abs(y)-.58)))*smoothstep(.1,.7,t));
-    }
-    if(fire){
-      float tongue=abs(y-.31*sin(t*6.+phase*.63)-.16*wave);
-      line=max(line,.92*(1.-smoothstep(.01,.02+.11*t,tongue))*smoothstep(.18,.69,t));
-    }
-    vec3 rgb=mix(rim,light,1.-smoothstep(.21,.76,w));
-    rgb=mix(rgb,vec3(1.,1.,.94),max(.95*core,.78*line));
-    float alpha=max(.86*line,max(.24*halo,body)) * smoothstep(.0,.56,t)*params.w;
-    return vec4(rgb,alpha);
+    vec3 chalk=mix(vec3(.97,.82,.67),vec3(1.,.985,.91),smoothstep(-.36,.29,-uv.y));
+    return vec4(mix(chalk,vec3(1.,.99,.93),powder),max(cloud,powder)*params.w);
   }
 }%

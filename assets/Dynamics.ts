@@ -231,7 +231,7 @@ function pair(a:Prop,b:Prop){
 }
 
 export function resolve(balls:Body[],layout:Prop[],heavy:Body|null,hit:Contact){
- for(let pass=0;pass<6;pass++){
+ for(let pass=0;pass<24;pass++){
   let moved=false;
   for(let i=0;i<layout.length;i++){
    const a=layout[i];if(a.fall)continue;

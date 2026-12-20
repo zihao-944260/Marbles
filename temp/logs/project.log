@@ -1,35 +1,16 @@
-12-20-2026 16:27:51 - log: Load engine in /Applications/Cocos/Creator/3.8.8/CocosCreator.app/Contents/Resources/resources/3d/engine
-12-20-2026 16:27:51 - log: Register native engine in /Applications/Cocos/Creator/3.8.8/CocosCreator.app/Contents/Resources/resources/3d/engine/native
-12-20-2026 16:27:54 - log: Request namespace: device-list
-12-20-2026 16:27:59 - log: [RB] extension loaded v0.1.20 sha256=a9c665947288e4211f7193fd4a93f140bf994434bd945e3953aeaeaeabad180b path=/Users/duan/.CocosCreator/builtin-extensions/3.8.8/runtime-bridge
-12-20-2026 16:28:01 - warn: web-mobile 插件构建配置无版本号，将跳过数据迁移
-12-20-2026 16:28:01 - warn: [RB] Policy refresh retained: request timed out
-12-20-2026 16:28:07 - warn: 构建参数 mainBundleCompressionType (merge_dep) 校验失败,  compression type(undefined) is invalid for this platform!, 将会使用默认值 "merge_dep"
-12-20-2026 16:28:08 - log: 2026-12-20 16:28:08 - log: Asset DB is paused with build!
+12-20-2026 23:34:25 - log: Load engine in /Applications/Cocos/Creator/3.8.8/CocosCreator.app/Contents/Resources/resources/3d/engine
+12-20-2026 23:34:26 - log: Register native engine in /Applications/Cocos/Creator/3.8.8/CocosCreator.app/Contents/Resources/resources/3d/engine/native
+12-20-2026 23:34:26 - log: Request namespace: device-list
+12-20-2026 23:34:31 - log: [RB] extension loaded v0.1.20 sha256=a9c665947288e4211f7193fd4a93f140bf994434bd945e3953aeaeaeabad180b path=/Users/duan/.CocosCreator/builtin-extensions/3.8.8/runtime-bridge
+12-20-2026 23:34:32 - warn: web-mobile 插件构建配置无版本号，将跳过数据迁移
+12-20-2026 23:34:38 - warn: 构建参数 mainBundleCompressionType (merge_dep) 校验失败,  compression type(undefined) is invalid for this platform!, 将会使用默认值 "merge_dep"
+12-20-2026 23:34:38 - log: 2026-12-20 23:34:38 - log: Asset DB is paused with build!
 
-12-20-2026 16:28:08 - log: 2026-12-20 16:28:08 - log: creating executor ...
+12-20-2026 23:34:38 - log: 2026-12-20 23:34:38 - log: creating executor ...
 
-12-20-2026 16:28:08 - log: 2026-12-20 16:28:08 - log: run build task 查询 Asset Bundle success in 86 ms√, progress: 14%
+12-20-2026 23:34:38 - log: 2026-12-20 23:34:38 - log: run build task 查询 Asset Bundle success in 99 ms√, progress: 14%
 
-12-20-2026 16:28:08 - log: 2026-12-20 16:28:08 - log: run build task 查询 Asset Bundle success in 3 ms√, progress: 19%
+12-20-2026 23:34:38 - log: 2026-12-20 23:34:38 - log: run build task 查询 Asset Bundle success in 4 ms√, progress: 19%
 
-12-20-2026 16:28:09 - log: 2026-12-20 16:28:09 - log: [buildPolyfillsCommand]enter sub process 46241, 9229, see: chrome://inspect/#devices
-
-12-20-2026 16:28:21 - log: 2026-12-20 16:28:21 - log: [buildScriptCommand]Number of non-entry chunks: 3
-
-12-20-2026 16:28:22 - log: 2026-12-20 16:28:21 - log: run build task 打包脚本 success in 13 s√, progress: 24%
-
-12-20-2026 16:28:22 - log: 2026-12-20 16:28:22 - log: run build task Build Assets success in 164 ms√, progress: 29%
-
-12-20-2026 16:28:22 - log: 2026-12-20 16:28:22 - log: run build task 整理部分构建选项内数据到 settings.json success in 1 ms√, progress: 31%
-
-12-20-2026 16:28:22 - log: 2026-12-20 16:28:22 - log: run build task 填充脚本数据到 settings.json success in 1 ms√, progress: 32%
-
-12-20-2026 16:28:22 - log: 2026-12-20 16:28:22 - log: run build task 整理部分构建选项内数据到 settings.json success in 12 ms√, progress: 34%
-
-12-20-2026 16:28:22 - log: 2026-12-20 16:28:22 - log: run build task 整理静态模板文件 success in 129 ms√, progress: 43%
-
-12-20-2026 16:28:22 - log: 2026-12-20 16:28:22 - log: run build task 给所有的资源加上 MD5 后缀 success in 2 ms√, progress: 56%
-
-12-20-2026 16:28:25 - log: 2026-12-20 16:28:25 - log: Asset DB is resume!
+12-20-2026 23:34:38 - log: 2026-12-20 23:34:38 - log: [buildPolyfillsCommand]enter sub process 79427, 9229, see: chrome://inspect/#devices
 

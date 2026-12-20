@@ -38,6 +38,7 @@ System.register(["__unresolved_0", "cc", "__unresolved_1"], function (_export, _
           this.levels = [70, 80];
           this.enabled = [true, true];
           this.storageKey = 'marbles.audio.v1';
+          this.quiet = false;
           this.bank = {};
           this.music = null;
           this.requested = false;
@@ -78,6 +79,17 @@ System.register(["__unresolved_0", "cc", "__unresolved_1"], function (_export, _
           } catch {}
         }
 
+        patrol(on) {
+          this.quiet = on;
+
+          if (on) {
+            this.pauseEffects();
+            this.cheerAt = -1;
+            if (this.music) this.music.volume = 0;
+            this.play('heels', .74);
+          }
+        }
+
         get effects() {
           return this.enabled[1] ? this.levels[1] / 80 : 0;
         }
@@ -87,13 +99,13 @@ System.register(["__unresolved_0", "cc", "__unresolved_1"], function (_export, _
         }
 
         adjust() {
-          if (this.music) this.music.volume = this.enabled[0] ? .17 * this.levels[0] / 70 : 0;
+          if (this.music) this.music.volume = !this.quiet && this.enabled[0] ? .17 * this.levels[0] / 70 : 0;
           if (!this.effects) for (const k in this.bank) this.bank[k].stop();
         }
 
         menu(dt) {
           if (!this.started) return;
-          const target = this.enabled[0] ? .17 * this.levels[0] / 70 : 0;
+          const target = !this.quiet && this.enabled[0] ? .17 * this.levels[0] / 70 : 0;
           this.music.volume = target + (this.music.volume - target) * Math.exp(-dt / .28);
         }
 
@@ -153,7 +165,7 @@ System.register(["__unresolved_0", "cc", "__unresolved_1"], function (_export, _
           const dt = Math.min(.05, t - this.lastMix);
           this.lastMix = t;
           if (!this.started) return;
-          const target = this.enabled[0] ? (t < this.duckUntil ? .065 : this.held || velocity > 35 ? .09 : .17) * this.levels[0] / 70 : 0;
+          const target = !this.quiet && this.enabled[0] ? (t < this.duckUntil ? .065 : this.held || velocity > 35 ? .09 : .17) * this.levels[0] / 70 : 0;
           const current = this.music.volume;
           const tau = current > target ? .045 : .38;
           if (Math.abs(current - target) > .0005) this.music.volume = target + (current - target) * Math.exp(-dt / tau);
@@ -162,11 +174,13 @@ System.register(["__unresolved_0", "cc", "__unresolved_1"], function (_export, _
         play(name, gain) {
           const src = this.bank[name];
           if (!src || !this.effects) return;
-          src.volume = clamp(gain * this.effects);
+          src.volume = clamp(gain * this.effects * (this.quiet && name !== 'heels' ? .34 : 1));
           src.play();
         }
 
         reset() {
+          this.quiet = false;
+
           for (const key in this.bank) this.bank[key].stop();
 
           this.band = -1;
@@ -219,7 +233,7 @@ System.register(["__unresolved_0", "cc", "__unresolved_1"], function (_export, _
             this.lastDrop = t;
           }
 
-          if (this.cheerAt < 0 && t - this.lastCheer > 1.72) this.cheerAt = t + .15;
+          if (!this.quiet && this.cheerAt < 0 && t - this.lastCheer > 1.72) this.cheerAt = t + .15;
         }
 
         update(t, velocity) {
@@ -246,7 +260,7 @@ System.register(["__unresolved_0", "cc", "__unresolved_1"], function (_export, _
           if (!roll || !this.effects) return;
 
           if (velocity > 35) {
-            roll.volume = .23 * this.effects * Math.sqrt(clamp((velocity - 35) / 1750));
+            roll.volume = (this.quiet ? .06 : .23) * this.effects * Math.sqrt(clamp((velocity - 35) / 1750));
 
             if (!this.rolling) {
               roll.play();

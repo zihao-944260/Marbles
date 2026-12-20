@@ -372,7 +372,7 @@ System.register(["cc"], function (_export, _context) {
   }
 
   function resolve(balls, layout, heavy, hit) {
-    for (let pass = 0; pass < 6; pass++) {
+    for (let pass = 0; pass < 24; pass++) {
       let moved = false;
 
       for (let i = 0; i < layout.length; i++) {

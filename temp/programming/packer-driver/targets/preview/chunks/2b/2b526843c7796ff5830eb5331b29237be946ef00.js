@@ -412,7 +412,7 @@ System.register(["cc"], function (_export, _context) {
   }
 
   function resolve(balls, layout, heavy, hit) {
-    for (var pass = 0; pass < 6; pass++) {
+    for (var pass = 0; pass < 24; pass++) {
       var moved = false;
 
       for (var i = 0; i < layout.length; i++) {

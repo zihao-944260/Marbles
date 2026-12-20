@@ -12,12 +12,19 @@ export class Match {
  side=0;
  round=1;
  result:Result=null;
+ private patrolRound=0;
+ beginPatrol(){this.patrolRound=this.round}
+ get patrolling(){return !this.result&&this.round===this.patrolRound}
+ get limit(){return this.patrolling?.6:1}
+ available(side:number,skill:Skill){
+  return !this.result&&(!skill||(!this.patrolling&&!this.cooldown(side,skill)));
+ }
  private readyAt=[[1,1,1],[1,1,1]];
  cooldown(side:number,skill:Skill){
   return Math.max(0,this.readyAt[side][skill]-this.round);
  }
  use(skill:Skill){
-  if(this.result||this.cooldown(this.side,skill))return false;
+  if(!this.available(this.side,skill))return false;
   if(skill)this.readyAt[this.side][skill]=this.round+3;
   return true;
  }
@@ -55,16 +62,16 @@ export class Planner {
   // Keep long-range shots in consideration even on a crowded table.
   const options=routes.length>8?routes.slice(0,6).concat(routes.slice(-2)):routes;
   for(const {index,angle,d,cluster} of options){
-   this.candidates.push({index,angle,force:1900+400*Math.random(),skill:Skill.Normal,bonus:0});
-   if(!match.cooldown(1,Skill.Fire)){
+   this.candidates.push({index,angle,force:(1900+400*Math.random())*match.limit,skill:Skill.Normal,bonus:0});
+   if(match.available(1,Skill.Fire)){
     this.candidates.push({index,angle,force:maxSpeed[Skill.Fire],skill:Skill.Fire,bonus:d>530?16:-10});
    }
-   if(!match.cooldown(1,Skill.Steel)){
+   if(match.available(1,Skill.Steel)){
     this.candidates.push({index,angle,force:maxSpeed[Skill.Steel],skill:Skill.Steel,bonus:cluster?21:d<250?9:-12});
    }
   }
   for(const {index,angle,d} of routes.slice(0,2)){
-   for(const sign of [-1,1])this.candidates.push({index,angle:angle+sign*26/d,force:2150,skill:Skill.Normal,bonus:0});
+   for(const sign of [-1,1])this.candidates.push({index,angle:angle+sign*26/d,force:2150*match.limit,skill:Skill.Normal,bonus:0});
   }
  }
  evaluate(){

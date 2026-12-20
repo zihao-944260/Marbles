@@ -1,7 +1,7 @@
-System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__unresolved_3", "__unresolved_4", "__unresolved_5", "__unresolved_6"], function (_export, _context) {
+System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__unresolved_3", "__unresolved_4", "__unresolved_5", "__unresolved_6", "__unresolved_7"], function (_export, _context) {
   "use strict";
 
-  var _reporterNs, _cclegacy, __checkObsolete__, __checkObsoleteInNamespace__, schoolSupplies, Menu, Sound, Match, Planner, Skill, names, maxSpeed, _decorator, Component, Quat, Node, Camera, Rect, MeshRenderer, Material, EffectAsset, resources, Texture2D, primitives, utils, Vec3, Vec4, Layers, view, ResolutionPolicy, Graphics, Color, UITransform, Label, input, Input, Acting, Pose, advance, resolve, arrange, slide, movingProps, bookColor, R, tick, speed, _dec, _class, _crd, ccclass, W, H, F, D, mid, cy, corners, pull, dead, Marbles;
+  var _reporterNs, _cclegacy, __checkObsolete__, __checkObsoleteInNamespace__, Teacher, schoolSupplies, Menu, Sound, Match, Planner, Skill, names, maxSpeed, _decorator, Component, Quat, Node, Camera, Rect, MeshRenderer, Material, EffectAsset, resources, Texture2D, primitives, utils, Vec3, Vec4, Layers, view, ResolutionPolicy, Graphics, Color, UITransform, Label, input, Input, Acting, Pose, advance, resolve, arrange, slide, movingProps, bookColor, R, tick, speed, _dec, _class, _crd, ccclass, W, H, F, D, mid, cy, corners, pull, dead, trailCapacity, impactCapacity, Marbles;
 
   function circle(x, y, r) {
     const p = [];
@@ -57,6 +57,10 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
     }
 
     return tri;
+  }
+
+  function _reportPossibleCrUseOfTeacher(extras) {
+    _reporterNs.report("Teacher", "./Teacher", _context.meta, extras);
   }
 
   function _reportPossibleCrUseOfschoolSupplies(extras) {
@@ -183,30 +187,32 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
       input = _cc.input;
       Input = _cc.Input;
     }, function (_unresolved_2) {
-      schoolSupplies = _unresolved_2.schoolSupplies;
+      Teacher = _unresolved_2.Teacher;
     }, function (_unresolved_3) {
-      Menu = _unresolved_3.Menu;
+      schoolSupplies = _unresolved_3.schoolSupplies;
     }, function (_unresolved_4) {
-      Sound = _unresolved_4.Sound;
+      Menu = _unresolved_4.Menu;
     }, function (_unresolved_5) {
-      Match = _unresolved_5.Match;
-      Planner = _unresolved_5.Planner;
-      Skill = _unresolved_5.Skill;
-      names = _unresolved_5.names;
-      maxSpeed = _unresolved_5.maxSpeed;
+      Sound = _unresolved_5.Sound;
     }, function (_unresolved_6) {
-      Acting = _unresolved_6.Acting;
-      Pose = _unresolved_6.Pose;
+      Match = _unresolved_6.Match;
+      Planner = _unresolved_6.Planner;
+      Skill = _unresolved_6.Skill;
+      names = _unresolved_6.names;
+      maxSpeed = _unresolved_6.maxSpeed;
     }, function (_unresolved_7) {
-      advance = _unresolved_7.advance;
-      resolve = _unresolved_7.resolve;
-      arrange = _unresolved_7.arrange;
-      slide = _unresolved_7.slide;
-      movingProps = _unresolved_7.movingProps;
-      bookColor = _unresolved_7.bookColor;
-      R = _unresolved_7.R;
-      tick = _unresolved_7.tick;
-      speed = _unresolved_7.speed;
+      Acting = _unresolved_7.Acting;
+      Pose = _unresolved_7.Pose;
+    }, function (_unresolved_8) {
+      advance = _unresolved_8.advance;
+      resolve = _unresolved_8.resolve;
+      arrange = _unresolved_8.arrange;
+      slide = _unresolved_8.slide;
+      movingProps = _unresolved_8.movingProps;
+      bookColor = _unresolved_8.bookColor;
+      R = _unresolved_8.R;
+      tick = _unresolved_8.tick;
+      speed = _unresolved_8.speed;
     }],
     execute: function () {
       _crd = true;
@@ -229,6 +235,8 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
 
       pull = 184;
       dead = 12;
+      trailCapacity = 36;
+      impactCapacity = 28;
 
       _export("Marbles", Marbles = (_dec = ccclass('Marbles'), _dec(_class = class Marbles extends Component {
         constructor(...args) {
@@ -244,6 +252,7 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
             error: Error()
           }), Sound) : Sound)();
           this.menu = void 0;
+          this.teacher = void 0;
           this.icons = [];
           this.supplies = [];
           this.models = new Map();
@@ -288,6 +297,7 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
           this.impactTime = -10;
           this.impactX = 0;
           this.impactY = 0;
+          this.patrolLabel = void 0;
           this.buttons = [];
           this.callout = void 0;
           this.hit = -1;
@@ -307,24 +317,18 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
           this.burst = void 0;
           this.touch = -1;
           this.heavy = null;
-          this.sparks = Array.from({
-            length: 40
-          }, () => ({
-            x: 0,
-            y: 0,
-            u: 0,
-            v: 0,
-            birth: -10,
-            life: 0,
-            kind: 0,
-            width: 0
-          }));
-          this.sparkIndex = 0;
+          this.chalk = [];
+          this.chalkIndex = 0;
+          this.impactIndex = 0;
 
           this.contact = (victim, other, v, x, y, kind) => {
-            this.breakTrail(victim);
-            if (other) this.breakTrail(other);
+            if (v > 35) {
+              victim.dustDistance = 0;
+              if (other) other.dustDistance = 0;
+            }
+
             if (v < 35) return;
+            this.splashChalk(victim, other, v, x, y);
             this.sound.contact(v, !other, kind);
             const p = screen(world(x, y, _crd && R === void 0 ? (_reportPossibleCrUseOfR({
               error: Error()
@@ -377,7 +381,7 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
               this.atlas = atlas;
               resources.load('room/texture', Texture2D, (err, room) => {
                 if (err) throw err;
-                resources.load(['actors/texture', 'back/texture', 'fans/texture'], Texture2D, (error, textures) => {
+                resources.load(['actors/texture', 'back/texture', 'fans/texture', 'teacher/texture'], Texture2D, (error, textures) => {
                   if (error) throw error;
                   this.init(room, textures);
                 });
@@ -547,6 +551,8 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
           overlay.parent = this.node;
           overlay.addComponent(UITransform);
           this.g = overlay.addComponent(Graphics);
+          this.patrolLabel = this.label(857, 89, 29);
+          this.patrolLabel.color = new Color(255, 233, 150);
           this.buttons = [1425, 1581].map(x => this.label(x, 856, 46));
           this.callout = this.label(1110, 83, 40);
           this.callout.node.angle = 6;
@@ -572,24 +578,8 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
             let renderer = ball.addComponent(MeshRenderer);
             renderer.mesh = sphere;
             renderer.setSharedMaterial(mat, 0);
-
-            const ribbon = () => {
-              const mat = this.material(this.atlas, 3, red);
-              const node = this.plane('Streak', mat, 160, 27);
-              node.active = false;
-              return {
-                node,
-                mat,
-                params: new Vec4(3, red, 0, 1),
-                opacity: 0
-              };
-            };
-
             this.balls.push({
               ball,
-              trail: ribbon(),
-              echo: ribbon(),
-              fade: 0,
               shade: this.plane('Caustic', shadows[red], 71, 48),
               x: 0,
               y: 0,
@@ -603,14 +593,31 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
               rollY: 0,
               spin: 0,
               flash: 0,
-              travel: 0,
-              inX: 0,
-              inY: 0,
-              emission: 0
+              dustDistance: 0
             });
           }
 
-          const field = this.root.children.slice(fieldStart);
+          const field = this.root.children.slice(fieldStart); // Pool outside the menu visibility group so hidden puffs stay hidden.
+
+          for (let i = 0; i < trailCapacity + impactCapacity; i++) {
+            const mat = this.material(this.atlas, 3.25);
+            const node = this.plane('Chalk dust', mat, 1, 1);
+            node.active = false;
+            this.chalk.push({
+              node,
+              mat,
+              params: new Vec4(3.25, 0, 0, 0),
+              born: 0,
+              x: 0,
+              y: 0,
+              size: 0,
+              opacity: 0,
+              dx: 0,
+              dy: 0,
+              life: 0,
+              lift: 0
+            });
+          }
 
           const show = home => {
             this.reset(home);
@@ -629,6 +636,9 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
           this.menu = new (_crd && Menu === void 0 ? (_reportPossibleCrUseOfMenu({
             error: Error()
           }), Menu) : Menu)(this.node, this.sound, show, (x, y) => this.gameHit(x, y), key => this.gameClick(key));
+          this.teacher = new (_crd && Teacher === void 0 ? (_reportPossibleCrUseOfTeacher({
+            error: Error()
+          }), Teacher) : Teacher)(this.node, textures[3]);
           show(true);
           this.ready = true;
           input.on(Input.EventType.TOUCH_START, this.press, this);
@@ -645,6 +655,7 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
           input.off(Input.EventType.TOUCH_END, this.release, this);
           input.off(Input.EventType.TOUCH_CANCEL, this.cancel, this);
           (_this$root = this.root) == null || _this$root.destroy();
+          this.chalk.forEach(p => p.mat.destroy());
           this.models.forEach(mesh => mesh.destroy());
           this.propPaint.forEach(mat => mat.destroy());
         }
@@ -652,8 +663,9 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
         reset(home = false) {
           const previous = this.match.layout;
           this.sound.reset();
+          this.teacher.reset();
 
-          for (const s of this.sparks) s.birth = -10;
+          for (const puff of this.chalk) puff.node.active = false;
 
           this.cast = null;
           this.skill = 0;
@@ -685,13 +697,8 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
               rollY: 0,
               spin: 0,
               flash: 0,
-              travel: 0,
-              inX: 0,
-              inY: 0,
-              emission: 0
+              dustDistance: 0
             });
-            b.fade = 0;
-            b.trail.node.active = b.echo.node.active = false;
             Quat.identity(b.rotation);
           });
           this.match.layout = home ? previous : (_crd && arrange === void 0 ? (_reportPossibleCrUseOfarrange({
@@ -783,7 +790,7 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
         gameHit(x, y) {
           if (Math.hypot(x - 85, y - 852) < 90) return 'reset';
           if (this.match.result) return Math.abs(x - mid) < 175 && Math.abs(y - 587) < 53 ? 'again' : null;
-          if (this.moving || this.match.side) return null;
+          if (this.moving || this.match.side || this.match.patrolling) return null;
           if (Math.hypot(x - 1425, y - 857) < 76 && !this.match.cooldown(0, (_crd && Skill === void 0 ? (_reportPossibleCrUseOfSkill({
             error: Error()
           }), Skill) : Skill).Fire)) return 'fire';
@@ -799,6 +806,7 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
             return;
           }
 
+          if (this.match.patrolling) return;
           const p = key === 'fire' ? (_crd && Skill === void 0 ? (_reportPossibleCrUseOfSkill({
             error: Error()
           }), Skill) : Skill).Fire : (_crd && Skill === void 0 ? (_reportPossibleCrUseOfSkill({
@@ -809,13 +817,13 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
 
         press(e) {
           this.sound.startMusic();
-          if (this.touch !== -1) return;
+          if (this.touch !== -1 || this.teacher.active) return;
           let {
             x,
             y
           } = this.point(e);
           if (this.menu.press(e.getID(), x, y)) return;
-          if (this.match.result || this.moving || this.match.side) return;
+          if (this.match.result || this.moving || this.match.side || this.acting.reacting(this.t)) return;
           let best = 72;
 
           for (const b of this.balls) {
@@ -867,7 +875,7 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
           const q = this.charge(),
                 v = (_crd && maxSpeed === void 0 ? (_reportPossibleCrUseOfmaxSpeed({
             error: Error()
-          }), maxSpeed) : maxSpeed)[this.power] * q * (.55 + .45 * q);
+          }), maxSpeed) : maxSpeed)[this.power] * this.match.limit * q * (.55 + .45 * q);
           const k = v / (Math.hypot(x, y) || 1);
           return {
             vx: x * k,
@@ -902,7 +910,7 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
           this.impactTime = -10;
           Object.assign(b, this.velocity(b));
           this.moving = true;
-          b.travel = 0;
+          b.dustDistance = 0;
           this.sound.launch(this.power, this.charge());
           this.acting.shoot(b.red, this.t, b.vx, (_crd && speed === void 0 ? (_reportPossibleCrUseOfspeed({
             error: Error()
@@ -935,9 +943,9 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
                 y = Math.sin(shot.angle);
           const u = Math.cos(shot.angle) + .8 * (a.x - mid) * y / F,
                 v = y * (.6 + .8 * (a.y - cy) / F);
-          const q = (Math.sqrt(.55 * .55 + 1.8 * shot.force / (_crd && maxSpeed === void 0 ? (_reportPossibleCrUseOfmaxSpeed({
+          const q = (Math.sqrt(.55 * .55 + 1.8 * shot.force / ((_crd && maxSpeed === void 0 ? (_reportPossibleCrUseOfmaxSpeed({
             error: Error()
-          }), maxSpeed) : maxSpeed)[shot.skill]) - .55) / .9;
+          }), maxSpeed) : maxSpeed)[shot.skill] * this.match.limit)) - .55) / .9;
           const f = Math.min(1, (this.t - this.aimTime) / .72);
           const amount = q * f * (2 - f),
                 scale = (dead + amount * (pull - dead)) / Math.hypot(u, v);
@@ -948,115 +956,93 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
           if (this.t - this.aimTime >= .9) this.launch(b);
         }
 
-        // Emit at fixed distances on the physics path. Marks drift outwards and stay
-        // behind the marble when it changes direction.
-        shed(b, v) {
-          if (v < 690 || b.fall) return;
-          const skill = b === this.cast ? this.skill : 0;
-          const spacing = skill === (_crd && Skill === void 0 ? (_reportPossibleCrUseOfSkill({
+        // Both teams disturb the same chalk. Sample by distance in the fixed-step
+        // simulation, then let each patch drift independently of the moving ball.
+        shedChalk(b) {
+          const v = (_crd && speed === void 0 ? (_reportPossibleCrUseOfspeed({
             error: Error()
-          }), Skill) : Skill).Fire ? 24 : skill ? 37 : 52;
-          b.emission += v * (_crd && tick === void 0 ? (_reportPossibleCrUseOftick({
+          }), speed) : speed)(b);
+          if (v < 420) return;
+          b.dustDistance += v * (_crd && tick === void 0 ? (_reportPossibleCrUseOftick({
             error: Error()
           }), tick) : tick);
-          if (b.emission < spacing) return;
-          b.emission -= spacing;
-          const i = this.sparkIndex++,
-                s = this.sparks[i % this.sparks.length];
+          if (b.dustDistance < 24) return;
+          const i = this.chalkIndex++,
+                p = this.chalk[i % trailCapacity];
+          const size = .5 + .5 * Math.sin(i * 2.39),
+                side = Math.sin(i * 4.13 + .3);
+          const strength = Math.min(1, (v - 420) / 970);
+          b.dustDistance -= 26 + 7 * Math.sin(i * 1.75);
           const u = b.vx / v,
-                w = b.vy / v,
-                side = i % 2 ? 1 : -1,
-                off = side * (15 + 13 * Math.sin(i * 7.4));
-          const drift = side * (70 + 38 * Math.cos(i * 4.2));
-          s.x = b.x - u * 24 - w * off;
-          s.y = b.y - w * 24 + u * off;
-          s.u = -u * 85 - w * drift;
-          s.v = -w * 85 + u * drift;
-          s.life = (skill ? .24 : .17) + .033 * Math.sin(i * 3.9);
-          s.birth = this.t - this.remainder;
-          s.kind = skill ? skill + 1 : b.red;
-          s.width = (skill ? 5.1 : 3.6) + 1.2 * Math.cos(i * 2.3);
-        }
+                w = b.vy / v;
+          p.x = b.x - u * 28 - w * side * 7;
+          p.y = b.y - w * 28 + u * side * 7;
+          p.dx = -u * 10 - w * side * 13;
+          p.dy = -w * 10 + u * side * 13;
+          p.opacity = strength * (.63 + .24 * size);
+          p.born = this.t - this.remainder;
+          p.life = .14 + .075 * strength + .035 * size;
+          p.size = (33 + 23 * size) * (.65 + .35 * strength);
+          p.params.y = i % 31;
+          p.node.angle = side * 18;
+          p.node.active = true;
+        } // Use the normal closing speed, so grazing hits raise less dust. Reserve
+        // separate slots so a fast rolling ball cannot erase a fresh impact.
 
-        drawSparks() {
-          const g = this.g;
 
-          for (const s of this.sparks) {
-            const age = this.t - s.birth;
-            if (age < 0 || age >= s.life) continue;
-            const f = age / s.life,
-                  p = screen(world(s.x + s.u * age, s.y + s.v * age, (_crd && R === void 0 ? (_reportPossibleCrUseOfR({
-              error: Error()
-            }), R) : R) + f * (s.kind === 2 ? 49 : 19)));
-            const r = p.k * s.width * (1 - f * f),
-                  x = p.x - mid,
-                  y = cy - p.y;
-            const a = 215 * (1 - f * f);
-            g.fillColor = s.kind === 2 ? new Color(255, 187, 32, a) : s.kind === 1 ? new Color(255, 137, 77, a) : s.kind === 3 ? new Color(219, 249, 255, a) : new Color(112, 247, 255, a);
-            g.moveTo(x - r, y);
-            g.lineTo(x, y + r * 1.48);
-            g.lineTo(x + r, y);
-            g.lineTo(x, y - r * 1.48);
-            g.close();
-            g.fill();
+        splashChalk(b, other, v, x, y) {
+          const mass = this.heavy && (this.heavy === b || this.heavy === other) ? 1.22 : 1;
+          const force = Math.min(1, (v - 35) * mass * (other ? 1 : .72) / 2150);
+          const power = Math.pow(force, .76);
+          const count = 2 + Math.round(12 * power);
+          const normal = Math.atan2(b.y - y, b.x - x);
+          const reach = 37 + 169 * power;
+
+          for (let j = 0; j < count; j++) {
+            const i = this.impactIndex++,
+                  p = this.chalk[trailCapacity + i % impactCapacity]; // Start along the two tangents, then fan out with unequal heights.
+
+            const side = j % 2 ? 1 : -1;
+            const spread = (Math.floor(j / 2) * .618034 + .5) % 1 - .5;
+            const angle = normal + side * Math.PI * .5 + spread * (1.65 + power) + .11 * Math.sin(i * 3.9);
+            const distance = reach * (j < 2 ? 1 : .63 + .27 * Math.sin(i * 2.37));
+            const seed = .5 + .5 * Math.sin(i * 4.27);
+            p.born = this.t - this.remainder;
+            p.x = x;
+            p.y = y;
+            p.dx = Math.cos(angle) * distance;
+            p.dy = Math.sin(angle) * distance;
+            p.lift = (10 + 48 * power) * (.52 + .48 * seed);
+            p.size = (17 + 21 * power) * (.72 + .56 * seed);
+            p.life = .21 + .16 * power + .06 * seed;
+            p.opacity = .76 + .21 * seed;
+            p.params.y = i % 31;
+            p.node.angle = side * (15 + seed * 39);
+            p.node.active = true;
           }
         }
 
-        ribbon(b, vx, vy, atContact = false) {
-          const v = Math.hypot(vx, vy);
-          const {
-            node,
-            params,
-            mat
-          } = b.trail;
-          node.active = false;
-          if (v < 225 || !b.travel) return;
-          const skill = b === this.cast ? this.skill : 0;
-          const d = Math.min(b.travel, skill ? 535 : 414, (v - 180) * (skill ? .29 : .235));
-          const point = world(b.x, b.y, _crd && R === void 0 ? (_reportPossibleCrUseOfR({
-            error: Error()
-          }), R) : R),
-                end = world(b.x - vx * d / v, b.y - vy * d / v, _crd && R === void 0 ? (_reportPossibleCrUseOfR({
-            error: Error()
-          }), R) : R);
-          const a = screen(point),
-                tail = screen(end);
-          const dx = a.x - tail.x,
-                dy = a.y - tail.y,
-                len = Math.hypot(dx, dy);
-          const gap = atContact ? 0 : (_crd && R === void 0 ? (_reportPossibleCrUseOfR({
-            error: Error()
-          }), R) : R) * a.k * .78;
-          if (len <= gap + 4) return;
-          const depth = Math.min(-point.z, -end.z) + 5;
-          const half = .5 * (1 + gap / len),
-                strength = Math.min(1, (v - 225) / 705);
-          this.place(node, a.x - dx * half, a.y - dy * half, depth);
-          const width = skill === (_crd && Skill === void 0 ? (_reportPossibleCrUseOfSkill({
-            error: Error()
-          }), Skill) : Skill).Fire ? 2.48 : skill ? 2.1 : 1.86;
-          node.setScale(depth / F * (len - gap) / 320, depth / F * a.k * width * (.58 + .42 * strength), 1);
-          node.angle = -Math.atan2(dy, dx) * 180 / Math.PI;
-          params.x = 3;
-          params.y = skill ? skill + 1 : b.red;
-          params.z = this.t % 60 * 18;
-          params.w = strength * Math.min(1, (len - gap) / 40);
-          mat.setProperty('params', params);
-          node.active = true;
-        } // Keep the incoming streak briefly after a bounce, without rotating it into the new path.
+        drawChalk() {
+          for (const p of this.chalk) {
+            if (!p.node.active) continue;
+            const age = Math.max(0, (this.t - p.born) / p.life);
 
+            if (age >= 1) {
+              p.node.active = false;
+              continue;
+            }
 
-        breakTrail(b) {
-          // Reproject at the exact collision instead of freezing the previous frame.
-          this.ribbon(b, b.inX, b.inY, true);
-          b.travel = b.emission = 0;
-          if (!b.trail.node.active) return;
-          b.trail.opacity = b.trail.params.w;
-          const incoming = b.trail;
-          b.trail = b.echo;
-          b.echo = incoming;
-          b.trail.node.active = false;
-          b.fade = .19;
+            const travel = p.lift ? 1 - (1 - age) ** 3 : age;
+            const height = p.lift ? (_crd && R === void 0 ? (_reportPossibleCrUseOfR({
+              error: Error()
+            }), R) : R) * (1 - age) + 4 * p.lift * age * (1 - age) : 15 + age * 20;
+            const scale = p.size * (p.lift ? .74 + .8 * travel : .8 + .55 * age);
+            p.node.setPosition(world(p.x + travel * p.dx, p.y + travel * p.dy, height));
+            p.node.setScale(scale, scale * .82, 1);
+            p.params.z = age;
+            p.params.w = p.opacity * (1 - age * age) * Math.min(1, age * 15);
+            p.mat.setProperty('params', p.params);
+          }
         }
 
         step() {
@@ -1066,24 +1052,15 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
 
           for (const b of this.balls) {
             if (b.fall >= .42) continue;
-            b.inX = b.vx;
-            b.inY = b.vy;
             const out = b.fall;
             (_crd && advance === void 0 ? (_reportPossibleCrUseOfadvance({
               error: Error()
             }), advance) : advance)(b, _crd && tick === void 0 ? (_reportPossibleCrUseOftick({
               error: Error()
             }), tick) : tick);
-            const v = (_crd && speed === void 0 ? (_reportPossibleCrUseOfspeed({
-              error: Error()
-            }), speed) : speed)(b);
-            b.travel += v * (_crd && tick === void 0 ? (_reportPossibleCrUseOftick({
-              error: Error()
-            }), tick) : tick);
-            this.shed(b, v);
+            if (!b.fall) this.shedChalk(b);
 
             if (!out && b.fall) {
-              this.breakTrail(b);
               this.sound.drop(this.t);
               this.acting.drop(b.red, this.t, b.x);
             } // World-space angular velocity = table normal cross rolling velocity / radius.
@@ -1225,13 +1202,38 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
                 red = new Color(255, 147, 107);
           this.clock.color = result ? gold : side ? red : blue;
           this.clock.string = '第' + round + '回合  ' + (result ? '已结束' : side ? '红方 AI' : '蓝方 · 你');
+          const patrol = this.match.patrolling;
+          this.patrolLabel.node.active = patrol;
+
+          if (patrol) {
+            this.patrolLabel.string = '老师巡视中 · 禁用技能 · 力度上限 60%';
+            g.fillColor = black;
+            g.roundRect(-299, cy - 113, 598, 48, 16);
+            g.fill();
+            const x = -266,
+                  y = cy - 89;
+            g.fillColor = white;
+            g.moveTo(x - 22, y);
+            g.quadraticCurveTo(x, y + 25, x + 22, y);
+            g.quadraticCurveTo(x, y - 25, x - 22, y);
+            g.fill();
+            dot(mid + x + 5 * Math.sin(this.t * 3), 89, 9, red);
+            dot(mid + x + 5 * Math.sin(this.t * 3), 89, 5, black);
+          }
+
           const selected = this.power || this.skill; // Count unavailable blue turns, excluding the shot already in flight.
 
           const remaining = skill => Math.max(0, this.match.cooldown(0, skill) - (side || this.moving ? 1 : 0));
 
           this.buttons.forEach((l, i) => {
             const turns = remaining(i + 1);
-            l.node.active = !result && turns > 0;
+            l.node.active = !result && (patrol || turns > 0);
+
+            if (patrol) {
+              l.string = '禁';
+              return;
+            }
+
             if (turns) l.string = String(turns);
           });
           this.callout.node.active = !result && !!selected;
@@ -1277,6 +1279,13 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
 
           [1425, 1581].forEach((x, i) => {
             const cd = remaining(i + 1);
+
+            if (patrol) {
+              dot(x, 856, 74, new Color(23, 16, 24, 208));
+              ring(x, 856, 65, red, 5);
+              return;
+            }
+
             if (side || this.moving || cd) dot(x, 856, 74, new Color(23, 16, 24, cd ? 192 : 145));
 
             if (cd) {
@@ -1292,7 +1301,6 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
             ring(this.power === 1 ? 1425 : 1581, 856 + 9 * d, 76 * (1 - .15 * d), gold, 8);
           }
 
-          this.drawSparks();
           if (selected) this.effects(selected);
 
           if (this.picked) {
@@ -1326,7 +1334,7 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
               const tint = q > .85 ? new Color(82, 255, 255) : gold;
               g.lineWidth = 10;
               g.strokeColor = tint;
-              g.arc(a.x - mid, cy - a.y, r, Math.PI / 2, Math.PI / 2 - q * 2 * Math.PI, false);
+              g.arc(a.x - mid, cy - a.y, r, Math.PI / 2, Math.PI / 2 - q * this.match.limit * 2 * Math.PI, false);
               g.stroke();
               const ghost = { ...b,
                 ...this.velocity(b)
@@ -1562,6 +1570,21 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
             return;
           }
 
+          if (this.teacher.active) {
+            this.teacher.update(dt);
+
+            if (!this.teacher.active) {
+              this.match.beginPatrol();
+              this.power = (_crd && Skill === void 0 ? (_reportPossibleCrUseOfSkill({
+                error: Error()
+              }), Skill) : Skill).Normal;
+              this.acting.patrol(this.t);
+              this.sound.patrol(true);
+            }
+
+            return;
+          }
+
           this.t += dt;
           if (this.match.side && !this.moving && !this.match.result) this.computer();
           const inFlight = this.moving;
@@ -1579,26 +1602,26 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
           if (inFlight) this.drawSupplies();
 
           if (inFlight && !this.moving) {
+            const patrol = this.match.patrolling;
             this.cast = null;
             this.skill = 0;
             this.match.settle(this.balls);
+
+            if (patrol && !this.match.patrolling) {
+              this.acting.leave(this.t);
+              this.sound.patrol(false);
+            }
+
+            if (!this.match.result && !this.match.side) this.teacher.betweenRounds(this.match.round);
             this.turnTime = this.t;
             this.aimTime = -1;
             this.heavy = null;
           }
 
+          this.drawChalk();
           let fastest = 0;
 
           for (const b of this.balls) {
-            b.trail.node.active = false;
-
-            if (b.fade > 0) {
-              b.fade = Math.max(0, b.fade - dt);
-              b.echo.node.active = b.fade > 0;
-              b.echo.params.w = Math.pow(b.fade / .19, 1.6) * .84 * b.echo.opacity;
-              b.echo.mat.setProperty('params', b.echo.params);
-            }
-
             b.ball.active = b.fall < .42;
             b.shade.active = !b.fall;
             if (!b.ball.active) continue;
@@ -1618,7 +1641,6 @@ System.register(["__unresolved_0", "cc", "__unresolved_1", "__unresolved_2", "__
               error: Error()
             }), speed) : speed)(b);
             if (!b.fall) fastest = Math.max(fastest, v);
-            if (!b.fall && v > 225) this.ribbon(b, b.vx, b.vy);
           }
 
           this.sound.update(this.t, fastest);

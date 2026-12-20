@@ -78,3 +78,16 @@ const pcm=execFileSync('ffmpeg',['-loglevel','error','-ss','4.045','-t','1.68','
 for(let i=0;i<data.length;i++)data[i]=pcm.readFloatLE(i*4)*Math.min(1,i/2400,(data.length-i)/14000);
 for(let j=0;j<12;j++)air(.09,.13,.95,.015,.0005,.26+j*.092+.036*rnd());
 save('cheer');
+// Heel and sole strike in pairs, with a short corridor reflection.
+start(1.34);
+for(const [at,v] of [[0,.47],[.38,.74],[.78,1]]){
+ for(const [delay,gain] of [[at,v],[at+.093,v*.19]]){
+  air(gain,.04,.96,.012,.0003,delay);
+  tone(1280,gain*.38,.019,320,delay);
+  tone(540,gain*.36,.041,70,delay);
+  tone(163,gain*.49,.066,40,delay);
+  air(gain*.48,.05,.53,.023,.001,delay+.061);
+  tone(225,gain*.27,.043,5,delay+.061);
+ }
+}
+save('heels');

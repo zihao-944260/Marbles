@@ -20,15 +20,24 @@ export class Sound {
  save(){
   try{sys.localStorage.setItem(this.storageKey,JSON.stringify({levels:this.levels,enabled:this.enabled}))}catch{}
  }
+ private quiet=false;
+ patrol(on:boolean){
+  this.quiet=on;
+  if(on){
+   this.pauseEffects();this.cheerAt=-1;
+   if(this.music)this.music.volume=0;
+   this.play('heels',.74);
+  }
+ }
  private get effects(){return this.enabled[1]?this.levels[1]/80:0}
  preview(){this.play('clack',.65)}
  adjust(){
-  if(this.music)this.music.volume=this.enabled[0]?.17*this.levels[0]/70:0;
+  if(this.music)this.music.volume=!this.quiet&&this.enabled[0]?.17*this.levels[0]/70:0;
   if(!this.effects)for(const k in this.bank)this.bank[k].stop();
  }
  menu(dt:number){
   if(!this.started)return;
-  const target=this.enabled[0]?.17*this.levels[0]/70:0;
+  const target=!this.quiet&&this.enabled[0]?.17*this.levels[0]/70:0;
   this.music.volume=target+(this.music.volume-target)*Math.exp(-dt/.28);
  }
  pauseEffects(){
@@ -82,7 +91,7 @@ export class Sound {
  private mix(t:number,velocity:number){
   const dt=Math.min(.05,t-this.lastMix);this.lastMix=t;
   if(!this.started)return;
-  const target=this.enabled[0]?(t<this.duckUntil?.065:this.held||velocity>35?.09:.17)*this.levels[0]/70:0;
+  const target=!this.quiet&&this.enabled[0]?(t<this.duckUntil?.065:this.held||velocity>35?.09:.17)*this.levels[0]/70:0;
   const current=this.music.volume;
   const tau=current>target?.045:.38;
   if(Math.abs(current-target)>.0005)
@@ -90,9 +99,10 @@ export class Sound {
  }
  private play(name:string,gain:number){
   const src=this.bank[name];if(!src||!this.effects)return;
-  src.volume=clamp(gain*this.effects);src.play();
+  src.volume=clamp(gain*this.effects*(this.quiet&&name!=='heels'?.34:1));src.play();
  }
  reset(){
+  this.quiet=false;
   for(const key in this.bank)this.bank[key].stop();
   this.band=-1;this.held=this.rolling=false;this.pending=0;
   this.duckUntil=this.cheerAt=-1;this.lastCheer=this.lastDrop=this.lastHit=-10;
@@ -120,7 +130,7 @@ export class Sound {
  }
  drop(t:number){
   if(t-this.lastDrop>.11){this.play('drop',.34);this.lastDrop=t}
-  if(this.cheerAt<0&&t-this.lastCheer>1.72)this.cheerAt=t+.15;
+  if(!this.quiet&&this.cheerAt<0&&t-this.lastCheer>1.72)this.cheerAt=t+.15;
  }
  update(t:number,velocity:number){
   const v=this.pending;this.pending=0;
@@ -138,7 +148,7 @@ export class Sound {
   const roll=this.bank.roll;
   if(!roll||!this.effects)return;
   if(velocity>35){
-   roll.volume=.23*this.effects*Math.sqrt(clamp((velocity-35)/1750));
+   roll.volume=(this.quiet?.06:.23)*this.effects*Math.sqrt(clamp((velocity-35)/1750));
    if(!this.rolling){roll.play();this.rolling=true}
   }else if(this.rolling){roll.stop();this.rolling=false}
  }

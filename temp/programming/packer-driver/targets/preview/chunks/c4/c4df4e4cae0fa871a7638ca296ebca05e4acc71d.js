@@ -82,7 +82,24 @@ System.register(["__unresolved_0", "cc", "__unresolved_1"], function (_export, _
           this.side = 0;
           this.round = 1;
           this.result = null;
+          this.patrolRound = 0;
           this.readyAt = [[1, 1, 1], [1, 1, 1]];
+        }
+
+        beginPatrol() {
+          this.patrolRound = this.round;
+        }
+
+        get patrolling() {
+          return !this.result && this.round === this.patrolRound;
+        }
+
+        get limit() {
+          return this.patrolling ? .6 : 1;
+        }
+
+        available(side, skill) {
+          return !this.result && (!skill || !this.patrolling && !this.cooldown(side, skill));
         }
 
         cooldown(side, skill) {
@@ -90,7 +107,7 @@ System.register(["__unresolved_0", "cc", "__unresolved_1"], function (_export, _
         }
 
         use(skill) {
-          if (this.result || this.cooldown(this.side, skill)) return false;
+          if (!this.available(this.side, skill)) return false;
           if (skill) this.readyAt[this.side][skill] = this.round + 3;
           return true;
         }
@@ -157,12 +174,12 @@ System.register(["__unresolved_0", "cc", "__unresolved_1"], function (_export, _
             this.candidates.push({
               index,
               angle,
-              force: 1900 + 400 * Math.random(),
+              force: (1900 + 400 * Math.random()) * match.limit,
               skill: Skill.Normal,
               bonus: 0
             });
 
-            if (!match.cooldown(1, Skill.Fire)) {
+            if (match.available(1, Skill.Fire)) {
               this.candidates.push({
                 index,
                 angle,
@@ -172,7 +189,7 @@ System.register(["__unresolved_0", "cc", "__unresolved_1"], function (_export, _
               });
             }
 
-            if (!match.cooldown(1, Skill.Steel)) {
+            if (match.available(1, Skill.Steel)) {
               this.candidates.push({
                 index,
                 angle,
@@ -191,7 +208,7 @@ System.register(["__unresolved_0", "cc", "__unresolved_1"], function (_export, _
             for (var sign of [-1, 1]) this.candidates.push({
               index: _index,
               angle: _angle + sign * 26 / _d,
-              force: 2150,
+              force: 2150 * match.limit,
               skill: Skill.Normal,
               bonus: 0
             });
