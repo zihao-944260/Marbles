@@ -1,0 +1,262 @@
+import {Node,Label,Color,Graphics,UITransform,Layers} from 'cc';
+import {Sound} from './Sound';
+
+const ink=new Color(39,21,27),cream=new Color(255,251,220),gold=new Color(255,211,54);
+const cyan=new Color(91,226,255),orange=new Color(255,143,53);
+const center=836,mid=470.5;
+const near=(a:number,b:number,r:number)=>Math.abs(a-b)<=r;
+
+export type GameButton='reset'|'again'|'fire'|'steel';
+type Button=GameButton|'start'|'settings'|'gear'|'done'|'home'|'music'|'effects';
+export class Menu {
+ home=true;
+ settings=false;
+ private canvas:Graphics;
+ private words:Label[]=[];
+ private count=0;
+ private finger=-1;
+ private slider=-1;
+ private down:Button=null;
+ private inside=false;
+ private travel=0;
+ private released=-1;
+ private releaseDepth=0;
+ private pending=false;
+ private originX=0;private originY=0;private scale=1;private offset=0;
+ private width=1672;private height=941;
+ constructor(parent:Node,private sound:Sound,private change:(home:boolean)=>void,private gameHit:(x:number,y:number)=>GameButton,private gameClick:(key:GameButton)=>void){
+  const n=new Node('Classroom menus');n.layer=Layers.Enum.UI_2D;n.parent=parent;
+  n.addComponent(UITransform);this.canvas=n.addComponent(Graphics);
+  this.draw();
+ }
+ resize(w:number,h:number){this.width=w;this.height=h;this.draw()}
+ depth(key:Button){return key===this.down?this.travel:0}
+ private transform(key:Button,x:number,y:number,draw:()=>void){
+  const d=this.depth(key);
+  this.originX=x;this.originY=y;this.scale=1-d*.085;this.offset=d*9;
+  draw();this.scale=1;this.offset=0;
+ }
+ private tx(x:number){return this.originX+(x-this.originX)*this.scale}
+ private ty(y:number){return this.originY+(y-this.originY)*this.scale+this.offset}
+ private text(str:string,x:number,y:number,size:number,c=cream,edge=0,angle=0,outline=ink){
+  let l=this.words[this.count++];
+  if(!l){
+   const n=new Node('Lettering');n.parent=this.canvas.node;n.layer=Layers.Enum.UI_2D;
+   n.addComponent(UITransform);l=n.addComponent(Label);l.isBold=true;this.words.push(l);
+  }
+  l.node.active=true;l.node.setPosition(this.tx(x)-center,mid-this.ty(y));l.node.setScale(this.scale,this.scale,1);l.node.angle=angle;
+  l.fontSize=size;l.lineHeight=size+edge*2+8;l.string=str;l.color=c;
+  l.enableOutline=edge>0;l.outlineWidth=edge;l.outlineColor=outline;
+ }
+ private box(x:number,y:number,w:number,h:number,r:number,c:Color){
+  const g=this.canvas;g.fillColor=c;w*=this.scale;h*=this.scale;g.roundRect(this.tx(x)-center-w/2,mid-this.ty(y)-h/2,w,h,r*this.scale);g.fill();
+ }
+ private dot(x:number,y:number,r:number,c:Color){
+  const g=this.canvas;g.fillColor=c;g.circle(this.tx(x)-center,mid-this.ty(y),r*this.scale);g.fill();
+ }
+ private poly(p:number[],c:Color){
+  const g=this.canvas;g.fillColor=c;g.moveTo(this.tx(p[0])-center,mid-this.ty(p[1]));
+  for(let i=2;i<p.length;i+=2)g.lineTo(this.tx(p[i])-center,mid-this.ty(p[i+1]));
+  g.close();g.fill();
+ }
+ private star(x:number,y:number,r:number,c:Color){
+  this.poly([x,y-r,x+r*.24,y-r*.23,x+r*.84,y,x+r*.24,y+r*.23,x,y+r,x-r*.24,y+r*.23,x-r*.84,y,x-r*.24,y-r*.23],c);
+ }
+ private button(x:number,y:number,w:number,h:number,c:Color){
+  this.box(x,y+7-this.offset*.45,w+16,h+25-this.offset,32,ink);
+  this.box(x,y+6-this.offset*.45,w,h+10-this.offset,25,c===gold?new Color(229,106,27):new Color(18,99,157));
+  this.box(x,y-3,w,h-6,24,c);
+  if(this.offset>0)this.box(x,y-3,w,h-6,24,new Color(120,48,12,this.offset*5));
+  this.box(x,y-h/2+9,w-42,6,3,new Color(255,255,244,175));
+ }
+ private gear(x:number,y:number,r:number,c:Color){
+  const p:number[]=[];
+  for(let i=0;i<32;i++){
+   const a=(i+.5)*Math.PI/16,k=r*(i%4<2?1:.76);
+   p.push(x+k*Math.cos(a),y+k*Math.sin(a));
+  }
+  this.poly(p,c);
+ }
+ private draw(){
+  this.canvas.clear();this.count=0;
+  if(this.settings)this.panel();
+  else if(this.home)this.cover();
+  else{
+  this.transform('gear',268,852,()=>{
+    this.dot(268,852,58,ink);this.dot(268,852,51,cream);this.dot(268,852,46,new Color(43,44,58));
+    this.gear(268,852,35,gold);this.dot(268,852,12,ink);
+  });
+  }
+  for(let i=this.count;i<this.words.length;i++)this.words[i].node.active=false;
+ }
+ private cover(){
+  // Slanted comic masthead, with a second ink layer for the extrusion.
+  const burst=[332,253,453,212,374,144,547,161,499,54,703,126,795,35,851,111,1072,42,1042,112,1297,78,1206,173,1352,209,1175,266,1249,328,1046,297,1014,382,862,320,727,406,674,329,446,381,520,292];
+  for(const [scale,c] of [[1,ink],[.953,cream],[.91,orange]] as [number,Color][]){
+   this.poly(burst.map((v,i)=>{const origin=i%2?224:center;return origin+(v-origin)*scale}),c);
+  }
+  const chars=['疯','狂','弹','珠'];
+  for(let layer=0;layer<3;layer++)chars.forEach((ch,i)=>{
+   const x=540+197*i,y=243-i*13;
+   this.text(ch,x+(layer===0?5:0),y+(layer===0?14:0),183,
+    layer===0?ink:i<2?gold:cyan,[18,13,3][layer],[10,3,9,1][i],layer===2?cream:ink);
+  });
+  for(const [x,y] of [[398,119],[1264,282],[430,298],[1154,67],[582,500],[1088,590]]){
+   this.star(x,y,31,ink);this.star(x,y,23,gold);
+  }
+  this.transform('start',836,545,()=>{
+   this.button(center,545,440,122,gold);
+   this.poly([674,515,674,573,721,544],ink);
+   this.text('开始对战',865,541,64,ink);
+  });
+  this.transform('settings',836,719,()=>{
+   this.button(center,719,336,92,cyan);
+   this.gear(723,717,27,ink);this.dot(723,717,9,cyan);
+   this.text('声音设置',867,715,45,ink);
+  });
+ }
+ private panel(){
+  const board=new Color(29,70,65),mute=new Color(146,161,147);
+  this.box(center,mid,this.width+4,this.height+4,1,new Color(24,14,27,156));
+  this.box(center,480,1070,676,44,ink);
+  this.box(center,470,1050,656,36,new Color(200,114,55));
+  this.box(center,461,1048,638,34,new Color(248,183,101));
+  this.box(center,463,1002,596,23,ink);
+  this.box(center,467,986,578,19,board);
+  this.text('声音设置',center,249,62,cream,4);
+  this.star(657,248,20,gold);this.star(1015,248,20,gold);
+  for(let i=0;i<2;i++){
+   const y=375+i*151,on=this.sound.enabled[i],n=this.sound.levels[i],c=on?(i?gold:cyan):mute;
+   this.text(i?'游戏音效':'背景音乐',514,y,43,cream);
+   this.box(823,y,373,37,18,ink);
+   this.box(823,y,358,22,11,new Color(86,112,101));
+   if(n>0)this.box(648+1.75*n,y,3.5*n,22,Math.min(11,n),c);
+   const x=648+3.5*n;
+   if(this.slider===i)this.dot(x,y,41,new Color(255,255,255,100));
+   this.dot(x,y,31,ink);this.dot(x,y,25,cream);this.dot(x,y,18,c);this.dot(x-5,y-6,6,cream);
+   this.text(n+'%',1068,y,34,c);
+  this.transform(i?'effects':'music',1204,y,()=>{
+    this.box(1204,y,140,76,38,ink);this.box(1204,y,128,64,32,c);
+    this.dot(1204+(on?31:-31),y,26,cream);
+    this.text(on?'开':'关',1204+(on?-26:26),y,32,ink);
+  });
+  }
+  if(this.home){
+  this.transform('done',836,676,()=>{
+    this.button(center,676,308,87,gold);this.text('完成',center,672,45,ink);
+  });
+  }else{
+  this.transform('home',652,676,()=>{
+    this.button(652,676,286,87,cyan);this.text('返回主页',652,672,42,ink);
+  });
+  this.transform('done',1020,676,()=>{
+    this.button(1020,676,286,87,gold);this.text('继续游戏',1020,672,42,ink);
+  });
+  }
+  this.box(1180,742,90,13,5,cream);this.box(1254,742,42,13,5,gold);
+ }
+ private open(settings:boolean){
+  this.settings=settings;
+  if(settings)this.sound.pauseEffects();
+  this.draw();
+ }
+ private setHome(value:boolean){
+  this.home=value;this.settings=false;this.change(value);this.draw();
+ }
+ private hit(x:number,y:number):Button{
+  if(this.settings){
+   if(near(x,1204,85)){
+    if(near(y,375,63))return 'music';
+    if(near(y,526,63))return 'effects';
+   }
+   if(near(y,676,63)){
+    if(near(x,this.home?center:1020,this.home?170:160))return 'done';
+    if(!this.home&&near(x,652,160))return 'home';
+   }
+   return null;
+  }
+  if(this.home){
+   if(near(x,center,238)&&near(y,545,77))return 'start';
+   if(near(x,center,187)&&near(y,719,63))return 'settings';
+   return null;
+  }
+  return Math.hypot(x-268,y-852)<68?'gear':this.gameHit(x,y);
+ }
+ private activate(key:Button){
+  switch(key){
+   case 'start':this.setHome(false);break;
+   case 'home':this.setHome(true);break;
+   case 'done':this.open(false);break;
+   case 'settings':case 'gear':this.open(true);break;
+   case 'music':case 'effects':{
+    const i=key==='music'?0:1;
+    this.sound.enabled[i]=!this.sound.enabled[i];
+    this.sound.adjust();this.sound.save();if(i)this.sound.preview();break;
+   }
+   default:this.gameClick(key);
+  }
+ }
+ private finish(){
+  const key=this.down,click=this.pending;
+  this.down=null;this.travel=0;this.released=-1;this.pending=false;
+  if(click)this.activate(key);
+  this.draw();
+ }
+ update(dt:number){
+  if(!this.down)return;
+  const old=this.travel;
+  if(this.released<0){
+   const target=this.inside?1:0;
+   this.travel=target+(old-target)*Math.exp(-dt/.026);
+   if(Math.abs(target-this.travel)<.005)this.travel=target;
+  }else{
+   // Even when down and up arrive in the same frame, draw the full press once.
+   const f=Math.min(1,this.released/.14);
+   this.released+=dt;
+   this.travel=this.releaseDepth*(1-f)*(1-f)*Math.cos(f*5.2);
+   if(f===1||(this.pending&&f>=.65)){this.finish();return}
+  }
+  if(old!==this.travel)this.draw();
+ }
+ press(id:number,x:number,y:number){
+  if(this.finger!==-1||this.pending)return true;
+  if(this.down)this.finish();
+  if(this.settings&&near(x,823,207)){
+   for(let i=0;i<2;i++)if(near(y,375+i*151,63)){
+    this.finger=id;this.slider=i;this.move(id,x,y);this.draw();return true;
+   }
+  }
+  const key=this.hit(x,y);
+  if(!key)return this.home||this.settings;
+  this.down=key;this.inside=true;this.finger=id;this.travel=.52;this.draw();
+  return true;
+ }
+ move(id:number,x:number,y:number){
+  if(this.finger!==id)return false;
+  if(this.down){this.inside=this.hit(x,y)===this.down;return true}
+  if(this.slider<0)return false;
+  const n=Math.min(100,Math.max(0,Math.round((x-648)/3.5)));
+  if(n!==this.sound.levels[this.slider]){
+   this.sound.levels[this.slider]=n;
+   this.sound.adjust();this.draw();
+  }
+  return true;
+ }
+ end(id:number,point?:{x:number,y:number}){
+  if(this.finger!==id)return false;
+  this.finger=-1;
+  if(this.slider>=0){
+   if(point&&this.slider===1)this.sound.preview();
+   this.slider=-1;this.sound.save();this.draw();return true;
+  }
+  const key=this.down;
+  if(!key)return false;
+  if(point&&this.hit(point.x,point.y)===key){
+   this.travel=1;
+   // Keep navigation on screen for the rebound. Skills remain immediately usable.
+   if(key==='fire'||key==='steel'||key==='music'||key==='effects')this.activate(key);
+   else this.pending=true;
+  }
+  this.releaseDepth=this.travel;this.released=0;this.draw();return true;
+ }
+}

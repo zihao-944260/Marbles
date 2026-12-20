@@ -1,0 +1,357 @@
+2026-12-20 16:06:40 - debug: =================================== build Task (web-mobile) Start ================================
+2026-12-20 16:06:40 - debug: Start build task, options:{"platform":"web-mobile","buildPath":"project://build","packages":{"web-mobile":{"orientation":"landscape","useWebGPU":false,"embedWebDebugger":false},"adsense-h5g-plugin":{"enableAdsense":false,"enableTestAd":false}},"outputName":"web-mobile","taskName":"web-mobile","buildMode":"normal","mainBundleCompressionType":"merge_dep","name":"marble-classroom","server":"","engineModulesConfigKey":"defaultConfig","debug":false,"mangleProperties":false,"md5Cache":false,"skipCompressTexture":false,"sourceMaps":false,"overwriteProjectSettings":{"includeModules":{"gfx-webgl2":"on","physics":"inherit-project-setting","physics-2d":"inherit-project-setting"},"macroConfig":{"cleanupImageCache":"inherit-project-setting"}},"nativeCodeBundleMode":"both","polyfills":{"asyncFunctions":true},"experimentalEraseModules":false,"startSceneAssetBundle":false,"bundleConfigs":[],"inlineEnum":true,"useBuiltinServer":false,"md5CacheOptions":{"excludes":[],"includes":[],"replaceOnly":[],"handleTemplateMd5Link":true},"mainBundleIsRemote":false,"useSplashScreen":true,"bundleCommonChunk":false,"packAutoAtlas":true,"startScene":"57d09d67-4af4-4510-832a-e78a7a730dd7","scenes":[{"url":"db://assets/Classroom.scene","uuid":"57d09d67-4af4-4510-832a-e78a7a730dd7"}],"wasmCompressionMode":false,"binGroupConfig":{"threshold":16,"enable":false},"logDest":"project://temp/builder/log/web-mobile12-20-2026 16-06.log"}
+2026-12-20 16:06:40 - debug: Build with Cocos Creator 3.8.8
+2026-12-20 16:06:40 - debug: cocos-service:(onBeforeBuild) start..., progress: 0%
+2026-12-20 16:06:40 - debug: // ---- build task cocos-service：onBeforeBuild ----
+2026-12-20 16:06:41 - debug: // ---- build task cocos-service：onBeforeBuild ---- (7ms)
+2026-12-20 16:06:41 - debug: cocos-service:(onBeforeBuild) in 7 ms ✓, progress: 2%
+2026-12-20 16:06:41 - debug: scene:(onBeforeBuild) start..., progress: 2%
+2026-12-20 16:06:41 - debug: // ---- build task scene：onBeforeBuild ----
+2026-12-20 16:06:41 - debug: // ---- build task scene：onBeforeBuild ---- (13ms)
+2026-12-20 16:06:41 - debug: scene:(onBeforeBuild) in 13 ms ✓, progress: 4%
+2026-12-20 16:06:41 - debug: runtime-bridge:(onBeforeBuild) start..., progress: 4%
+2026-12-20 16:06:41 - debug: // ---- build task runtime-bridge：onBeforeBuild ----
+2026-12-20 16:06:41 - debug: // ---- build task runtime-bridge：onBeforeBuild ---- (84ms)
+2026-12-20 16:06:41 - debug: runtime-bridge:(onBeforeBuild) in 84 ms ✓, progress: 5%
+2026-12-20 16:06:41 - debug: Start lock asset db..., progress: 5%
+2026-12-20 16:06:41 - log: Asset DB is paused with build!
+2026-12-20 16:06:41 - debug: Query all assets info in project
+2026-12-20 16:06:41 - debug: init custom config: keepNodeUuid: false, useCache: true
+2026-12-20 16:06:41 - debug: web-mobile:(onAfterInit) start..., progress: 5%
+2026-12-20 16:06:41 - debug: // ---- build task web-mobile：onAfterInit ----
+2026-12-20 16:06:41 - debug: // ---- build task web-mobile：onAfterInit ---- (1ms)
+2026-12-20 16:06:41 - debug: web-mobile:(onAfterInit) in 1 ms ✓, progress: 7%
+2026-12-20 16:06:41 - debug: cocos-service:(onAfterInit) start..., progress: 7%
+2026-12-20 16:06:41 - debug: // ---- build task cocos-service：onAfterInit ----
+2026-12-20 16:06:41 - debug: // ---- build task cocos-service：onAfterInit ---- (3ms)
+2026-12-20 16:06:41 - debug: cocos-service:(onAfterInit) in 3 ms ✓, progress: 9%
+2026-12-20 16:06:41 - debug: Skip compress image, progress: 0%
+2026-12-20 16:06:41 - debug: adsense-h5g-plugin:(onBeforeBundleInit) start..., progress: 9%
+2026-12-20 16:06:41 - debug: adsense-h5g-plugin:(onBeforeBundleInit) start..., progress: 0%
+2026-12-20 16:06:41 - debug: // ---- build task adsense-h5g-plugin：onBeforeBundleInit ----
+2026-12-20 16:06:41 - debug: [adsense-h5g-plugin] remove script success
+2026-12-20 16:06:41 - debug: // ---- build task adsense-h5g-plugin：onBeforeBundleInit ---- (3ms)
+2026-12-20 16:06:41 - debug: adsense-h5g-plugin:(onBeforeBundleInit) in 3 ms ✓, progress: 9%
+2026-12-20 16:06:41 - debug: adsense-h5g-plugin:(onBeforeBundleInit) in 3 ms ✓, progress: 7%
+2026-12-20 16:06:41 - debug: Init all bundles start..., progress: 9%
+2026-12-20 16:06:41 - debug: Init all bundles start..., progress: 7%
+2026-12-20 16:06:41 - debug: Num of bundles: 3..., progress: 9%
+2026-12-20 16:06:41 - debug: Num of bundles: 3..., progress: 7%
+2026-12-20 16:06:41 - debug: web-mobile:(onAfterBundleInit) start..., progress: 9%
+2026-12-20 16:06:41 - debug: web-mobile:(onAfterBundleInit) start..., progress: 7%
+2026-12-20 16:06:41 - debug: // ---- build task web-mobile：onAfterBundleInit ----
+2026-12-20 16:06:41 - debug: // ---- build task web-mobile：onAfterBundleInit ---- (1ms)
+2026-12-20 16:06:41 - debug: web-mobile:(onAfterBundleInit) in 1 ms ✓, progress: 9%
+2026-12-20 16:06:41 - debug: web-mobile:(onAfterBundleInit) in 1 ms ✓, progress: 13%
+2026-12-20 16:06:41 - debug: 查询 Asset Bundle start, progress: 9%
+2026-12-20 16:06:41 - debug: // ---- build task 查询 Asset Bundle ----
+2026-12-20 16:06:41 - debug: Init bundle root assets start..., progress: 9%
+2026-12-20 16:06:41 - debug: Init bundle root assets start..., progress: 13%
+2026-12-20 16:06:41 - debug: Query preload assets/scripts from cc.config.json: 60f7195c-ec2a-45eb-ba94-8955f60e81d0,1c02ae6f-4492-4915-b8f8-7492a3b1e4cd,810e96e4-e456-4468-9b59-f4e8f39732c0,efe8e2a3-eace-427b-b4f1-cb8a937ec77d,e9aa9a3e-5b2b-4ac7-a2c7-073de2b2b24f,8bbdbcdd-5cd4-4100-b6d5-b7c9625b6107,50f4348b-c883-4e2f-8f11-ce233b859fa1,fda095cb-831d-4601-ad94-846013963de8,f92806d7-1768-443f-afe8-12bcde84d0f0,dd3a144d-ab7f-41f0-82b8-2e43a090d496,f0416e68-0200-4b77-a926-4f9d16e494da,511d2633-09a7-4bdd-ac42-f778032124b3,5d45aa00-e064-4938-b314-4265f0c2258c,9361fd90-ba52-4f84-aa93-6e878fd576ca,970b0598-bcb0-4714-91fb-2e81440dccd8,bcd64cc6-2dd9-43f6-abbe-66318d332032,d930590d-bb92-4cc8-8bd1-23cd027f9edf,a3cd009f-0ab0-420d-9278-b9fdab939bbc,6a2d0734-bd9e-4ddf-946e-caa52498cb75,ff9b0199-ce04-4cfe-86cc-6c719f08d6e4,de1c2107-70c8-4021-8459-6399f24d01c6,cbf30902-517f-40dc-af90-a550bac27cf1,5c601d96-e4c7-4698-991b-7ee674b11079
+2026-12-20 16:06:41 - debug:   Number of all scenes: 1
+2026-12-20 16:06:41 - debug:   Number of all scripts: 13
+2026-12-20 16:06:41 - debug:   Number of other assets: 338
+2026-12-20 16:06:41 - debug: Init bundle root assets success..., progress: 9%
+2026-12-20 16:06:41 - debug: Init bundle root assets success..., progress: 13%
+2026-12-20 16:06:41 - debug: reload all scripts.
+2026-12-20 16:06:41 - log: creating executor ...
+2026-12-20 16:06:41 - debug: [[Executor]] reload before lock
+2026-12-20 16:06:41 - debug: Set detail map pack:///resolution-detail-map.json: {}
+2026-12-20 16:06:41 - groupCollapsed: Invalidate all modules
+2026-12-20 16:06:41 - debug: /Users/duan/Desktop/new-code/Marbles/temp/programming/packer-driver/targets/editor/chunks/93/93ba276ea7b26ffcdc433fab14afc1ed6f05647b.js resolved to /Users/duan/Desktop/new-code/Marbles/temp/programming/packer-driver/targets/editor/chunks/93/93ba276ea7b26ffcdc433fab14afc1ed6f05647b.js is not in module cache!
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/base" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/gfx-webgl" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/gfx-webgl2" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/gfx-empty" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/gfx-webgpu" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/3d" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/animation" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/skeletal-animation" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/2d" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/sorting" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/rich-text" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/mask" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/graphics" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/ui-skew" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/ui" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/affine-transform" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/sorting-2d" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/particle" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/particle-2d" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/physics-framework" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/physics-cannon" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/physics-physx" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/physics-ammo" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/physics-builtin" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/physics-2d-framework" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/physics-2d-box2d-jsb" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/physics-2d-box2d" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/physics-2d-builtin" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/physics-2d-box2d-wasm" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/intersection-2d" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/primitive" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/profiler" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/geometry-renderer" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/audio" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/video" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/xr" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/light-probe" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/terrain" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/webview" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/tween" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/tiled-map" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/vendor-google" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/spine" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/dragon-bones" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/custom-pipeline" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/custom-pipeline-post-process" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/legacy-pipeline" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/base" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/gfx-webgl" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/gfx-webgl2" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/gfx-empty" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/gfx-webgpu" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/3d" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/animation" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/skeletal-animation" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/2d" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/sorting" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/rich-text" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/mask" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/graphics" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/ui-skew" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/ui" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/affine-transform" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/sorting-2d" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/particle" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/particle-2d" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/physics-framework" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/physics-cannon" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/physics-physx" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/physics-ammo" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/physics-builtin" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/physics-2d-framework" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/physics-2d-box2d" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/physics-2d-builtin" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/physics-2d-box2d-wasm" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/intersection-2d" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/primitive" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/profiler" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/geometry-renderer" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/audio" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/video" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/xr" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/light-probe" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/terrain" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/webview" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/tween" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/tiled-map" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/spine" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/dragon-bones" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/custom-pipeline" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/custom-pipeline-post-process" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/legacy-pipeline" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/vendor-google" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/cc-fu/physics-2d-box2d-jsb" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "pack:///chunks/93/93ba276ea7b26ffcdc433fab14afc1ed6f05647b.js" loaded.
+2026-12-20 16:06:41 - debug: Invalidating 'pack:///chunks/93/93ba276ea7b26ffcdc433fab14afc1ed6f05647b.js'
+2026-12-20 16:06:41 - groupEnd: Invalidate all modules
+2026-12-20 16:06:41 - groupCollapsed: Imports all modules
+2026-12-20 16:06:41 - debug: [[Executor]] Module "pack:///chunks/93/93ba276ea7b26ffcdc433fab14afc1ed6f05647b.js" loaded.
+2026-12-20 16:06:41 - debug: /Users/duan/Desktop/new-code/Marbles/temp/programming/packer-driver/targets/editor/chunks/6d/6d8fd2b0177941b032ddc0733af48a561fb60657.js resolved to /Users/duan/Desktop/new-code/Marbles/temp/programming/packer-driver/targets/editor/chunks/6d/6d8fd2b0177941b032ddc0733af48a561fb60657.js is not in module cache!
+2026-12-20 16:06:41 - debug: [[Executor]] Module "pack:///chunks/6d/6d8fd2b0177941b032ddc0733af48a561fb60657.js" loaded.
+2026-12-20 16:06:41 - debug: /Users/duan/Desktop/new-code/Marbles/temp/programming/packer-driver/targets/editor/chunks/3a/3af2b99d9d250d0c94e80c615712be1d07b4cf47.js resolved to /Users/duan/Desktop/new-code/Marbles/temp/programming/packer-driver/targets/editor/chunks/3a/3af2b99d9d250d0c94e80c615712be1d07b4cf47.js is not in module cache!
+2026-12-20 16:06:41 - debug: /Users/duan/Desktop/new-code/Marbles/temp/programming/packer-driver/targets/editor/chunks/6a/6a5019a719a9014c047e67aa1cf34453ab8392ce.js resolved to /Users/duan/Desktop/new-code/Marbles/temp/programming/packer-driver/targets/editor/chunks/6a/6a5019a719a9014c047e67aa1cf34453ab8392ce.js is not in module cache!
+2026-12-20 16:06:41 - debug: /Users/duan/Desktop/new-code/Marbles/temp/programming/packer-driver/targets/editor/chunks/87/87c4b5d58115ee6102b02680ea6b39d34083b342.js resolved to /Users/duan/Desktop/new-code/Marbles/temp/programming/packer-driver/targets/editor/chunks/87/87c4b5d58115ee6102b02680ea6b39d34083b342.js is not in module cache!
+2026-12-20 16:06:41 - debug: /Users/duan/Desktop/new-code/Marbles/temp/programming/packer-driver/targets/editor/chunks/86/86b8638a66ab4c727e439f4d8cdd7595bd7cb611.js resolved to /Users/duan/Desktop/new-code/Marbles/temp/programming/packer-driver/targets/editor/chunks/86/86b8638a66ab4c727e439f4d8cdd7595bd7cb611.js is not in module cache!
+2026-12-20 16:06:41 - debug: /Users/duan/Desktop/new-code/Marbles/temp/programming/packer-driver/targets/editor/chunks/4f/4fd3d121a4e148a0cab634e8b8fe61cad0fda6b5.js resolved to /Users/duan/Desktop/new-code/Marbles/temp/programming/packer-driver/targets/editor/chunks/4f/4fd3d121a4e148a0cab634e8b8fe61cad0fda6b5.js is not in module cache!
+2026-12-20 16:06:41 - debug: /Users/duan/Desktop/new-code/Marbles/temp/programming/packer-driver/targets/editor/chunks/13/13619a4d60fbb6416edf8ba7ec0b195f2fcda55a.js resolved to /Users/duan/Desktop/new-code/Marbles/temp/programming/packer-driver/targets/editor/chunks/13/13619a4d60fbb6416edf8ba7ec0b195f2fcda55a.js is not in module cache!
+2026-12-20 16:06:41 - debug: [[Executor]] Module "pack:///chunks/6a/6a5019a719a9014c047e67aa1cf34453ab8392ce.js" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/engine-export-to-editor/cc/editor/populate-internal-constants" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "pack:///chunks/13/13619a4d60fbb6416edf8ba7ec0b195f2fcda55a.js" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "cce:/internal/x/engine-export-to-editor/cc/editor/populate-internal-constants" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Register BuiltinPipelineSettings
+2026-12-20 16:06:41 - debug: [[Executor]] Module "pack:///chunks/87/87c4b5d58115ee6102b02680ea6b39d34083b342.js" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "pack:///chunks/86/86b8638a66ab4c727e439f4d8cdd7595bd7cb611.js" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Register BuiltinPipelinePassBuilder
+2026-12-20 16:06:41 - debug: [[Executor]] Module "pack:///chunks/4f/4fd3d121a4e148a0cab634e8b8fe61cad0fda6b5.js" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Register BuiltinDepthOfFieldPass
+2026-12-20 16:06:41 - debug: [[Executor]] Module "pack:///chunks/3a/3af2b99d9d250d0c94e80c615712be1d07b4cf47.js" loaded.
+2026-12-20 16:06:41 - debug: /Users/duan/Desktop/new-code/Marbles/temp/programming/packer-driver/targets/editor/chunks/9c/9c8e4ae02cd522e18faba9e72e8803c8bdb97382.js resolved to /Users/duan/Desktop/new-code/Marbles/temp/programming/packer-driver/targets/editor/chunks/9c/9c8e4ae02cd522e18faba9e72e8803c8bdb97382.js is not in module cache!
+2026-12-20 16:06:41 - debug: [[Executor]] Register DebugViewRuntimeControl
+2026-12-20 16:06:41 - debug: [[Executor]] Module "pack:///chunks/9c/9c8e4ae02cd522e18faba9e72e8803c8bdb97382.js" loaded.
+2026-12-20 16:06:41 - debug: /Users/duan/Desktop/new-code/Marbles/temp/programming/packer-driver/targets/editor/chunks/2d/2d5383ffcc039a721b12956b11cb743770297c35.js resolved to /Users/duan/Desktop/new-code/Marbles/temp/programming/packer-driver/targets/editor/chunks/2d/2d5383ffcc039a721b12956b11cb743770297c35.js is not in module cache!
+2026-12-20 16:06:41 - debug: /Users/duan/Desktop/new-code/Marbles/temp/programming/packer-driver/targets/editor/chunks/c4/c4df4e4cae0fa871a7638ca296ebca05e4acc71d.js resolved to /Users/duan/Desktop/new-code/Marbles/temp/programming/packer-driver/targets/editor/chunks/c4/c4df4e4cae0fa871a7638ca296ebca05e4acc71d.js is not in module cache!
+2026-12-20 16:06:41 - debug: /Users/duan/Desktop/new-code/Marbles/temp/programming/packer-driver/targets/editor/chunks/2b/2b526843c7796ff5830eb5331b29237be946ef00.js resolved to /Users/duan/Desktop/new-code/Marbles/temp/programming/packer-driver/targets/editor/chunks/2b/2b526843c7796ff5830eb5331b29237be946ef00.js is not in module cache!
+2026-12-20 16:06:41 - debug: [[Executor]] Module "pack:///chunks/2b/2b526843c7796ff5830eb5331b29237be946ef00.js" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "pack:///chunks/c4/c4df4e4cae0fa871a7638ca296ebca05e4acc71d.js" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "pack:///chunks/2d/2d5383ffcc039a721b12956b11cb743770297c35.js" loaded.
+2026-12-20 16:06:41 - debug: /Users/duan/Desktop/new-code/Marbles/temp/programming/packer-driver/targets/editor/chunks/d6/d6d9f88f3d6f338242c302fac509859ad6204eb2.js resolved to /Users/duan/Desktop/new-code/Marbles/temp/programming/packer-driver/targets/editor/chunks/d6/d6d9f88f3d6f338242c302fac509859ad6204eb2.js is not in module cache!
+2026-12-20 16:06:41 - debug: /Users/duan/Desktop/new-code/Marbles/temp/programming/packer-driver/targets/editor/chunks/a1/a197af29c750e0cfac0015daf3ebd25d4d311ff6.js resolved to /Users/duan/Desktop/new-code/Marbles/temp/programming/packer-driver/targets/editor/chunks/a1/a197af29c750e0cfac0015daf3ebd25d4d311ff6.js is not in module cache!
+2026-12-20 16:06:41 - debug: /Users/duan/Desktop/new-code/Marbles/temp/programming/packer-driver/targets/editor/chunks/d7/d7fbbbf162e4cee4dc818852bb11f10055a03cce.js resolved to /Users/duan/Desktop/new-code/Marbles/temp/programming/packer-driver/targets/editor/chunks/d7/d7fbbbf162e4cee4dc818852bb11f10055a03cce.js is not in module cache!
+2026-12-20 16:06:41 - debug: /Users/duan/Desktop/new-code/Marbles/temp/programming/packer-driver/targets/editor/chunks/f9/f941e58958f2981ae805e354cf3b7914a73196f4.js resolved to /Users/duan/Desktop/new-code/Marbles/temp/programming/packer-driver/targets/editor/chunks/f9/f941e58958f2981ae805e354cf3b7914a73196f4.js is not in module cache!
+2026-12-20 16:06:41 - debug: [[Executor]] Module "pack:///chunks/a1/a197af29c750e0cfac0015daf3ebd25d4d311ff6.js" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "pack:///chunks/f9/f941e58958f2981ae805e354cf3b7914a73196f4.js" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "pack:///chunks/d7/d7fbbbf162e4cee4dc818852bb11f10055a03cce.js" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Register Marbles
+2026-12-20 16:06:41 - debug: [[Executor]] Module "pack:///chunks/d6/d6d9f88f3d6f338242c302fac509859ad6204eb2.js" loaded.
+2026-12-20 16:06:41 - debug: [[Executor]] Module "pack:///chunks/6d/6d8fd2b0177941b032ddc0733af48a561fb60657.js" loaded.
+2026-12-20 16:06:41 - groupEnd: Imports all modules
+2026-12-20 16:06:41 - debug: [[Executor]] after unlock
+2026-12-20 16:06:41 - debug: Incremental keys: regeneratorRuntime,b2jsb
+2026-12-20 16:06:41 - debug: Init bundle share assets start..., progress: 9%
+2026-12-20 16:06:41 - debug: Init bundle share assets start..., progress: 13%
+2026-12-20 16:06:41 - debug: Init bundle share assets success..., progress: 9%
+2026-12-20 16:06:41 - debug: Init bundle share assets success..., progress: 13%
+2026-12-20 16:06:41 - debug: handle json group in bundle internal
+2026-12-20 16:06:41 - debug: handle json group in bundle internal success
+2026-12-20 16:06:41 - debug: handle json group in bundle resources
+2026-12-20 16:06:41 - debug: handle json group in bundle main
+2026-12-20 16:06:41 - debug: init image compress task 0 in bundle internal
+2026-12-20 16:06:41 - debug: handle json group in bundle main success
+2026-12-20 16:06:41 - debug: init image compress task 0 in bundle main
+2026-12-20 16:06:41 - debug: handle json group in bundle resources success
+2026-12-20 16:06:41 - debug: init image compress task 0 in bundle resources
+2026-12-20 16:06:41 - debug: // ---- build task 查询 Asset Bundle ---- (140ms)
+2026-12-20 16:06:41 - log: run build task 查询 Asset Bundle success in 140 ms√, progress: 14%
+2026-12-20 16:06:41 - debug: [Build Memory track]: 查询 Asset Bundle start:229.79MB, end 232.85MB, increase: 3.06MB
+2026-12-20 16:06:41 - debug: 查询 Asset Bundle start, progress: 14%
+2026-12-20 16:06:41 - debug: // ---- build task 查询 Asset Bundle ----
+2026-12-20 16:06:41 - debug: // ---- build task 查询 Asset Bundle ---- (5ms)
+2026-12-20 16:06:41 - log: run build task 查询 Asset Bundle success in 5 ms√, progress: 19%
+2026-12-20 16:06:41 - debug: [Build Memory track]: 查询 Asset Bundle start:232.89MB, end 233.14MB, increase: 255.81KB
+2026-12-20 16:06:41 - debug: 打包脚本 start, progress: 19%
+2026-12-20 16:06:41 - debug: // ---- build task 打包脚本 ----
+2026-12-20 16:06:42 - log: [buildPolyfillsCommand]enter sub process 43799, 9229, see: chrome://inspect/#devices
+2026-12-20 16:06:45 - debug: execute-script-end with buildPolyfillsCommand 4523ms
+2026-12-20 16:06:45 - debug: Generate systemJs..., progress: 19%
+2026-12-20 16:06:49 - debug: execute-script-end with buildSystemJsCommand 3348ms
+2026-12-20 16:06:49 - debug: 构建项目脚本 start..., progress: 19%
+2026-12-20 16:06:49 - debug: 构建项目脚本 start..., progress: 13%
+2026-12-20 16:06:52 - log: [buildScriptCommand]Number of non-entry chunks: 3
+2026-12-20 16:06:52 - debug: execute-script-end with buildScriptCommand 3039ms
+2026-12-20 16:06:52 - debug: Copy externalScripts success!
+2026-12-20 16:06:52 - debug: 构建项目脚本 in (3110 ms) √, progress: 19%
+2026-12-20 16:06:52 - debug: 构建项目脚本 in (3110 ms) √, progress: 13%
+2026-12-20 16:06:52 - debug: 构建引擎脚本 start..., progress: 19%
+2026-12-20 16:06:52 - debug: mangleProperties is enabled, found engine-mangle-config.json, use it
+2026-12-20 16:06:52 - debug: Error: Exit process with code:null, signal:SIGTERM in task build-script    at ChildProcess.<anonymous> (/Applications/Cocos/Creator/3.8.8/CocosCreator.app/Contents/Resources/app.asar/builtin/builder/dist/worker/worker-pools/sub-process-manager.ccc:1:2409)    at ChildProcess.emit (node:events:519:28)    at Process.ChildProcess._handle.onexit (node:internal/child_process:294:12)
+2026-12-20 16:06:52 - debug: Use cache engine: {link(/var/folders/th/btrrmvyn4nv4n4y2tzh26lkr0000gn/T/CocosCreator/3.8.8/builder/engine/674da87365b4ab10d54b6d5a21e4868f)}
+2026-12-20 16:06:52 - debug: Use cache, md5String: debug=false,sourceMaps=false,includeModules=["2d","3d","affine-transform","audio","base","custom-pipeline","gfx-webgl","gfx-webgl2","graphics","primitive","ui","custom-pipeline-builtin-scripts"],engineVersion="3.8.8",platformType="HTML5",split=false,nativeCodeBundleMode="both",targets=undefined,entry="/Applications/Cocos/Creator/3.8.8/CocosCreator.app/Contents/Resources/resources/3d/engine",noDeprecatedFeatures=undefined,loose=true,assetURLFormat="runtime-resolved",flags={"DEBUG":false,"LOAD_BULLET_MANUALLY":false,"LOAD_SPINE_MANUALLY":false,"WEBGPU":false},preserveType=undefined,wasmCompressionMode=false,enableNamedRegisterForSystemJSModuleFormat=undefined,mangleProperties=false,inlineEnum=true,
+2026-12-20 16:06:52 - debug: Use cache, options: {  "entry": "/Applications/Cocos/Creator/3.8.8/CocosCreator.app/Contents/Resources/resources/3d/engine",  "debug": false,  "mangleProperties": false,  "inlineEnum": true,  "sourceMaps": false,  "includeModules": [    "2d",    "3d",    "affine-transform",    "audio",    "base",    "custom-pipeline",    "gfx-webgl",    "gfx-webgl2",    "graphics",    "primitive",    "ui",    "custom-pipeline-builtin-scripts"  ],  "engineVersion": "3.8.8",  "md5Map": [],  "engineName": "cocos-js",  "output": "/Users/duan/Desktop/new-code/Marbles/build/web-mobile/cocos-js",  "platformType": "HTML5",  "useCache": true,  "nativeCodeBundleMode": "both",  "wasmCompressionMode": false,  "split": false,  "assetURLFormat": "runtime-resolved",  "flags": {    "DEBUG": false,    "LOAD_BULLET_MANUALLY": false,    "LOAD_SPINE_MANUALLY": false,    "WEBGPU": false  }}
+2026-12-20 16:06:52 - debug: 构建引擎脚本 in (72 ms) √, progress: 19%
+2026-12-20 16:06:52 - debug: Copy plugin script ..., progress: 19%
+2026-12-20 16:06:52 - debug: Generate import-map..., progress: 19%
+2026-12-20 16:06:52 - debug: // ---- build task 打包脚本 ---- (11087ms)
+2026-12-20 16:06:52 - log: run build task 打包脚本 success in 11 s√, progress: 24%
+2026-12-20 16:06:52 - debug: [Build Memory track]: 打包脚本 start:233.17MB, end 236.41MB, increase: 3.24MB
+2026-12-20 16:06:52 - debug: Build Assets start, progress: 24%
+2026-12-20 16:06:52 - debug: // ---- build task Build Assets ----
+2026-12-20 16:06:52 - debug: Build bundles..., progress: 24%
+2026-12-20 16:06:52 - debug: Pack Images start, progress: 24%
+2026-12-20 16:06:52 - debug: Pack Images start, progress: 13%
+2026-12-20 16:06:52 - debug: Number of pac assets: 1
+2026-12-20 16:06:52 - debug: No pack results
+2026-12-20 16:06:52 - debug: Compress image start..., progress: 24%
+2026-12-20 16:06:52 - debug: Compress image start..., progress: 13%
+2026-12-20 16:06:52 - group: Compress image...
+2026-12-20 16:06:52 - debug: sort compress task {}
+2026-12-20 16:06:52 - debug: Num of all image compress task 0, really: 0, configTasks: 0
+2026-12-20 16:06:52 - debug: No image need to compress
+2026-12-20 16:06:52 - groupEnd: Compress image...
+2026-12-20 16:06:52 - debug: Compress image success..., progress: 24%
+2026-12-20 16:06:52 - debug: Compress image success..., progress: 13%
+2026-12-20 16:06:52 - debug: Output asset in bundles start, progress: 24%
+2026-12-20 16:06:52 - debug: Output asset in bundles start, progress: 13%
+2026-12-20 16:06:52 - debug: Handle all json groups in bundle internal
+2026-12-20 16:06:52 - debug: handle json group
+2026-12-20 16:06:52 - debug: Handle all json groups in bundle resources
+2026-12-20 16:06:52 - debug: handle json group
+2026-12-20 16:06:52 - debug: Handle all json groups in bundle main
+2026-12-20 16:06:52 - debug: handle json group
+2026-12-20 16:06:52 - debug(2): handle single json
+2026-12-20 16:06:52 - debug: Json group(0adc9b847) compile success，json number: 6
+2026-12-20 16:06:52 - debug: handle single json
+2026-12-20 16:06:52 - debug: Output asset in bundles success, progress: 24%
+2026-12-20 16:06:52 - debug: Output asset in bundles success, progress: 13%
+2026-12-20 16:06:52 - debug: Output asset in bundles start, progress: 24%
+2026-12-20 16:06:52 - debug: Output asset in bundles start, progress: 13%
+2026-12-20 16:06:52 - debug: compress config of bundle internal...
+2026-12-20 16:06:52 - debug: compress config of bundle internal success
+2026-12-20 16:06:52 - debug: compress config of bundle resources...
+2026-12-20 16:06:52 - debug: compress config of bundle resources success
+2026-12-20 16:06:52 - debug: compress config of bundle main...
+2026-12-20 16:06:52 - debug: compress config of bundle main success
+2026-12-20 16:06:52 - debug: output config of bundle internal
+2026-12-20 16:06:52 - debug: output config of bundle internal success
+2026-12-20 16:06:52 - debug: output config of bundle resources
+2026-12-20 16:06:52 - debug: output config of bundle resources success
+2026-12-20 16:06:52 - debug: output config of bundle main
+2026-12-20 16:06:52 - debug: output config of bundle main success
+2026-12-20 16:06:52 - debug: Output asset in bundles success, progress: 24%
+2026-12-20 16:06:52 - debug: Output asset in bundles success, progress: 13%
+2026-12-20 16:06:52 - debug: // ---- build task Build Assets ---- (108ms)
+2026-12-20 16:06:52 - log: run build task Build Assets success in 108 ms√, progress: 29%
+2026-12-20 16:06:52 - debug: [Build Memory track]: Build Assets start:236.45MB, end 234.34MB, increase: -2161.41KB
+2026-12-20 16:06:52 - debug: 整理部分构建选项内数据到 settings.json start, progress: 29%
+2026-12-20 16:06:52 - debug: // ---- build task 整理部分构建选项内数据到 settings.json ----
+2026-12-20 16:06:52 - debug: // ---- build task 整理部分构建选项内数据到 settings.json ---- (2ms)
+2026-12-20 16:06:52 - log: run build task 整理部分构建选项内数据到 settings.json success in 2 ms√, progress: 31%
+2026-12-20 16:06:52 - debug: [Build Memory track]: 整理部分构建选项内数据到 settings.json start:234.44MB, end 234.48MB, increase: 35.85KB
+2026-12-20 16:06:52 - debug: 填充脚本数据到 settings.json start, progress: 31%
+2026-12-20 16:06:52 - debug: // ---- build task 填充脚本数据到 settings.json ----
+2026-12-20 16:06:52 - debug: // ---- build task 填充脚本数据到 settings.json ---- (1ms)
+2026-12-20 16:06:52 - log: run build task 填充脚本数据到 settings.json success in 1 ms√, progress: 32%
+2026-12-20 16:06:52 - debug: [Build Memory track]: 填充脚本数据到 settings.json start:234.51MB, end 234.54MB, increase: 34.29KB
+2026-12-20 16:06:52 - debug: 整理部分构建选项内数据到 settings.json start, progress: 32%
+2026-12-20 16:06:52 - debug: // ---- build task 整理部分构建选项内数据到 settings.json ----
+2026-12-20 16:06:52 - debug: // ---- build task 整理部分构建选项内数据到 settings.json ---- (7ms)
+2026-12-20 16:06:52 - log: run build task 整理部分构建选项内数据到 settings.json success in 7 ms√, progress: 34%
+2026-12-20 16:06:52 - debug: [Build Memory track]: 整理部分构建选项内数据到 settings.json start:234.57MB, end 234.72MB, increase: 145.57KB
+2026-12-20 16:06:52 - debug: web-mobile:(onBeforeCompressSettings) start..., progress: 34%
+2026-12-20 16:06:52 - debug: // ---- build task web-mobile：onBeforeCompressSettings ----
+2026-12-20 16:06:52 - debug: // ---- build task web-mobile：onBeforeCompressSettings ---- (1ms)
+2026-12-20 16:06:52 - debug: web-mobile:(onBeforeCompressSettings) in 1 ms ✓, progress: 36%
+2026-12-20 16:06:52 - debug: cocos-service:(onBeforeCompressSettings) start..., progress: 36%
+2026-12-20 16:06:52 - debug: // ---- build task cocos-service：onBeforeCompressSettings ----
+2026-12-20 16:06:52 - debug: // ---- build task cocos-service：onBeforeCompressSettings ---- (3ms)
+2026-12-20 16:06:52 - debug: cocos-service:(onBeforeCompressSettings) in 3 ms ✓, progress: 38%
+2026-12-20 16:06:52 - debug: 整理静态模板文件 start, progress: 38%
+2026-12-20 16:06:52 - debug: // ---- build task 整理静态模板文件 ----
+2026-12-20 16:06:52 - debug: // ---- build task 整理静态模板文件 ---- (70ms)
+2026-12-20 16:06:52 - log: run build task 整理静态模板文件 success in 70 ms√, progress: 43%
+2026-12-20 16:06:52 - debug: [Build Memory track]: 整理静态模板文件 start:234.89MB, end 236.51MB, increase: 1.62MB
+2026-12-20 16:06:52 - debug: cocos-service:(onAfterCompressSettings) start..., progress: 43%
+2026-12-20 16:06:52 - debug: // ---- build task cocos-service：onAfterCompressSettings ----
+2026-12-20 16:06:52 - debug: // ---- build task cocos-service：onAfterCompressSettings ---- (1ms)
+2026-12-20 16:06:52 - debug: cocos-service:(onAfterCompressSettings) in 1 ms ✓, progress: 45%
+2026-12-20 16:06:52 - debug: web-mobile:(onBeforeCopyBuildTemplate) start..., progress: 45%
+2026-12-20 16:06:52 - debug: // ---- build task web-mobile：onBeforeCopyBuildTemplate ----
+2026-12-20 16:06:52 - debug: // ---- build task web-mobile：onBeforeCopyBuildTemplate ---- (13ms)
+2026-12-20 16:06:52 - debug: web-mobile:(onBeforeCopyBuildTemplate) in 13 ms ✓, progress: 46%
+2026-12-20 16:06:52 - debug: 给所有的资源加上 MD5 后缀 start, progress: 46%
+2026-12-20 16:06:52 - debug: // ---- build task 给所有的资源加上 MD5 后缀 ----
+2026-12-20 16:06:52 - debug: // ---- build task 给所有的资源加上 MD5 后缀 ---- (2ms)
+2026-12-20 16:06:52 - log: run build task 给所有的资源加上 MD5 后缀 success in 2 ms√, progress: 56%
+2026-12-20 16:06:52 - debug: [Build Memory track]: 给所有的资源加上 MD5 后缀 start:237.08MB, end 237.35MB, increase: 274.96KB
+2026-12-20 16:06:52 - debug: web-mobile:(onAfterBuild) start..., progress: 56%
+2026-12-20 16:06:52 - debug: // ---- build task web-mobile：onAfterBuild ----
+2026-12-20 16:06:52 - debug: // ---- build task web-mobile：onAfterBuild ---- (2ms)
+2026-12-20 16:06:52 - debug: web-mobile:(onAfterBuild) in 2 ms ✓, progress: 58%
+2026-12-20 16:06:52 - debug: cocos-service:(onAfterBuild) start..., progress: 58%
+2026-12-20 16:06:52 - debug: // ---- build task cocos-service：onAfterBuild ----
+2026-12-20 16:06:52 - debug: // ---- build task cocos-service：onAfterBuild ---- (2ms)
+2026-12-20 16:06:52 - debug: cocos-service:(onAfterBuild) in 2 ms ✓, progress: 60%
+2026-12-20 16:06:52 - debug: adsense-h5g-plugin:(onAfterBuild) start..., progress: 60%
+2026-12-20 16:06:52 - debug: // ---- build task adsense-h5g-plugin：onAfterBuild ----
+2026-12-20 16:06:52 - debug: // ---- build task adsense-h5g-plugin：onAfterBuild ---- (3ms)
+2026-12-20 16:06:52 - debug: adsense-h5g-plugin:(onAfterBuild) in 3 ms ✓, progress: 62%
+2026-12-20 16:06:52 - debug: runtime-bridge:(onAfterBuild) start..., progress: 62%
+2026-12-20 16:06:52 - debug: // ---- build task runtime-bridge：onAfterBuild ----
+2026-12-20 16:06:55 - debug: // ---- build task runtime-bridge：onAfterBuild ---- (3051ms)
+2026-12-20 16:06:55 - debug: runtime-bridge:(onAfterBuild) in 3051 ms ✓, progress: 64%
+2026-12-20 16:06:55 - log: Asset DB is resume!
+2026-12-20 16:06:55 - debug: builder:build-project-total (14696ms)
+2026-12-20 16:06:55 - debug: build task(web-mobile) in 14696!
+2026-12-20 16:06:55 - debug: [Build Memory track]: builder:build-project-total start:228.17MB, end 242.38MB, increase: 14.20MB
+2026-12-20 16:06:55 - debug: ================================ build Task (web-mobile) Finished in (14 s)ms ================================

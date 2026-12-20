@@ -1,0 +1,170 @@
+CCEffect %{
+  techniques:
+  - passes:
+    - vert: desk-vs:vert
+      frag: desk-fs:frag
+      rasterizerState: { cullMode: none }
+      properties: &surface
+        mainTexture: { value: white }
+        params: { value: [0, 0, 0, 1] }
+  - passes:
+    - vert: desk-vs:vert
+      frag: desk-fs:frag
+      rasterizerState: { cullMode: none }
+      depthStencilState: { depthTest: true, depthWrite: false }
+      blendState:
+        targets:
+        - blend: true
+          blendSrc: src_alpha
+          blendDst: one_minus_src_alpha
+      properties: *surface
+}%
+CCProgram desk-vs %{
+  precision highp float;
+  #include <builtin/uniforms/cc-global>
+  #include <builtin/uniforms/cc-local>
+  in vec3 a_position;
+  in vec3 a_normal;
+  in vec2 a_texCoord;
+  out vec2 v_uv;
+  out vec3 v_projected;
+  out vec3 v_n;
+  out vec3 v_core;
+  out vec3 v_eye;
+  vec4 vert () {
+    vec4 p = cc_matWorld * vec4(a_position,1.);
+    v_core = a_normal;
+    v_n = mat3(cc_matWorld)*a_normal;
+    v_eye = cc_cameraPos.xyz-p.xyz;
+    v_uv = a_texCoord;
+    vec4 clip = cc_matViewProj*p;
+    v_projected = vec3(v_uv,1.)*clip.w;
+    return clip;
+  }
+}%
+CCProgram desk-fs %{
+  precision highp float;
+  in vec2 v_uv;
+  in vec3 v_projected;
+  in vec3 v_n;
+  in vec3 v_core;
+  in vec3 v_eye;
+  uniform sampler2D mainTexture;
+  uniform Paint { vec4 params; };
+  vec4 frag () {
+    if(params.x>5.5) return vec4(v_core,params.w);
+    // Four columns of independent cel drawings. Key out the green matte before depth writes.
+    if(params.x>3.5) {
+      vec2 tile = vec2(mod(params.y,4.),floor(params.y/4.));
+      vec2 uv = v_uv;
+      bool badge = params.x>4.5;
+      float radius = length(uv-.5);
+      if(badge){
+        if(radius>.5) discard;
+        if(radius>.448) return vec4(radius>.478?vec3(.09,.055,.09):vec3(1.,.92,.69),1.);
+        uv = (uv-.5)*.68+vec2(.50,.437);
+      }
+      vec3 texel = texture(mainTexture,(tile+clamp(uv,.006,.994))/vec2(4.,params.z)).rgb;
+      float green = texel.g-max(texel.r,texel.b);
+      if(green>.47) {
+        if(!badge) discard;
+        return vec4(mix(vec3(.08,.50,.91),vec3(.95,.24,.08),params.w),1.);
+      }
+      texel.g=min(texel.g,max(texel.r,texel.b)+.015);
+      return vec4(texel,1.);
+    }
+    // Desk corners in the 2043 x 770 panorama register with the physical mesh.
+    if (params.x < -0.5) {
+      vec2 p = (v_projected.xy/v_projected.z-.5)*vec2(1672.,941.);
+      if (params.x > -1.5) {
+        p=(v_uv-.5)*params.yz;
+        // Beyond the painted field, fit only the outer walls and floor, never the play area.
+        vec2 limits=vec2(770.,p.y<0.?208.:410.);
+        vec2 margin=max(params.yz*.5-limits,vec2(1.));
+        vec2 fit=min(vec2(1.),(vec2(1309.,496.)-limits)/margin);
+        p-=sign(p)*max(abs(p)-limits,vec2(0.))*(1.-fit);
+      }
+      vec2 uv=(vec2(1019.,381.)+p*vec2(.777,.764))/vec2(2043.,770.);
+      return texture(mainTexture,uv);
+    }
+    if (params.x < 0.5) return texture(mainTexture,v_projected.xy/v_projected.z);
+    if(params.x < 1.5) {
+      // View-dependent cat's-eye glass. The lighting stays in the room as the core turns.
+      vec3 n = normalize(v_n);
+      vec3 eye = normalize(v_eye);
+      vec3 rightDir = normalize(cross(vec3(0.,1.,0.),eye));
+      vec2 p = vec2(dot(n,rightDir),-dot(n,cross(eye,rightDir)));
+      float edge = max(dot(n,eye),0.);
+      vec2 center = mix(vec2(720.,651.),vec2(1148.,342.),params.y);
+      vec2 coord = p;
+      vec2 uv = (center+coord*mix(vec2(42.,40.),vec2(29.,28.),params.y))/vec2(1672.,941.);
+      vec3 col = texture(mainTexture,uv).rgb;
+      // Twisted coloured ribbon in local space, below fixed window reflections.
+      vec3 core = normalize(v_core);
+      float stripe = dot(core,vec3(.48,.78,.40))+.21*sin(4.*core.x+2.*core.z);
+      float band = 1.-smoothstep(.04,.23,abs(stripe));
+      float glint = 1.-smoothstep(.015,.055,abs(stripe-.16));
+      vec3 light = mix(vec3(.22,1.,.96),vec3(1.,.81,.24),params.y);
+      float mask = smoothstep(.3,.7,edge)*(1.-smoothstep(.72,.95,col.g));
+      col = mix(col,light,(.53*band+.67*glint)*mask);
+      col += vec3(1.,.85,.55)*params.z*.5;
+      if(params.w>2.5){
+        float metal = .45+.27*sin(8.*p.y+3.*p.x)+.19*sin(14.*p.y+6.*p.x);
+        col=mix(col,vec3(.53,.71,.92)*metal+.38*glint,.78);
+        col+=vec3(.5,.8,1.)*pow(1.-edge,2.);
+      }else if(params.w>1.5){
+        col=mix(col,vec3(1.,.22+.62*band,.03)+vec3(.45)*glint,.74);
+        col+=vec3(1.,.47,.04)*pow(1.-edge,2.);
+      }
+      col += vec3(.14,.19,.22)*pow(1.-edge,3.);
+      col = mix(vec3(.105,.06,.1),col,smoothstep(.1,.23,edge));
+      return vec4(col,1.);
+    }
+    vec2 q = 2.*v_uv-1.;
+    if(params.x < 2.5){
+      q.y -= .42*q.x;
+      float shade = (1.-smoothstep(.7,1.,length(q*vec2(1.,1.6))))*(.48-.25*q.x);
+      vec2 h = abs(q-vec2(.22,.0));
+      float shine = exp(-35.*h.x-4.*h.y)+exp(-4.*h.x-35.*h.y);
+      vec3 glow = mix(vec3(.34,1.,1.),vec3(1.,.35,.08),params.y);
+      return vec4(mix(vec3(.19,.06,.13),glow,clamp(shine*2.,0.,1.)),max(shade,shine));
+    }
+    // Clear glass, flickering flames or polished steel. The edges dissolve
+    // independently, so even a short trail has a bright root and a soft tail.
+    float t = v_uv.x;
+    float y = q.y;
+    float phase = params.z;
+    bool fire = params.y>1.5 && params.y<2.5;
+    bool steel = params.y>2.5;
+    vec3 rim = params.y<.5 ? vec3(.015,.38,1.) : vec3(1.,.08,.015);
+    vec3 light = params.y<.5 ? vec3(.04,.96,1.) : vec3(1.,.60,.08);
+    float wave = sin(12.*t+phase);
+    float taper = .085+.59*t;
+    if(fire){
+      y+=(1.-t)*(.13*wave+.06*sin(t*24.+1.6*phase));
+      taper+=.07*wave+.04*sin(25.*t+phase);
+      light=vec3(1.,.76,.035);
+      rim=vec3(1.,.065,.005);
+    }
+    float w=abs(y)/max(.07,taper);
+    float halo=1.-smoothstep(.21,1.,abs(y));
+    float body=1.-smoothstep(.52,1.08,w);
+    float core=1.-smoothstep(.035,.32,w);
+    float rail=abs(abs(y)-(.34+.38*t+.045*wave));
+    float line=(1.-smoothstep(.004,.056,rail))*smoothstep(.14,.66,t+.13*y);
+    if(steel){
+      rim=vec3(.08,.23,.73);
+      light=vec3(.54,.85,1.);
+      core=max(core,1.-smoothstep(.01,.105,abs(w-.49)));
+      line=max(line,.85*(1.-smoothstep(.01,.054,abs(abs(y)-.58)))*smoothstep(.1,.7,t));
+    }
+    if(fire){
+      float tongue=abs(y-.31*sin(t*6.+phase*.63)-.16*wave);
+      line=max(line,.92*(1.-smoothstep(.01,.02+.11*t,tongue))*smoothstep(.18,.69,t));
+    }
+    vec3 rgb=mix(rim,light,1.-smoothstep(.21,.76,w));
+    rgb=mix(rgb,vec3(1.,1.,.94),max(.95*core,.78*line));
+    float alpha=max(.86*line,max(.24*halo,body)) * smoothstep(.0,.56,t)*params.w;
+    return vec4(rgb,alpha);
+  }
+}%

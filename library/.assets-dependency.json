@@ -1,0 +1,18 @@
+{
+  "data": {
+    "path": {
+      "resources/Inked.effect": [
+        "../../../../../../Applications/Cocos/Creator/3.8.8/CocosCreator.app/Contents/Resources/resources/3d/engine/editor/assets/chunks/desk-vs.chunk",
+        "../../../../../../Applications/Cocos/Creator/3.8.8/CocosCreator.app/Contents/Resources/resources/3d/engine/editor/assets/chunks/builtin/uniforms/cc-global.chunk",
+        "../../../../../../Applications/Cocos/Creator/3.8.8/CocosCreator.app/Contents/Resources/resources/3d/engine/editor/assets/chunks/builtin/uniforms/cc-local.chunk",
+        "../../../../../../Applications/Cocos/Creator/3.8.8/CocosCreator.app/Contents/Resources/resources/3d/engine/editor/assets/chunks/desk-fs.chunk",
+        "chunks/desk-vs.chunk",
+        "chunks/builtin/uniforms/cc-global.chunk",
+        "chunks/builtin/uniforms/cc-local.chunk",
+        "chunks/desk-fs.chunk"
+      ]
+    },
+    "uuid": {}
+  },
+  "version": "1.0.0"
+}

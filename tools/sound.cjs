@@ -1,0 +1,80 @@
+// Run with node tools/sound.cjs and ffmpeg. Only the compressed cuts ship.
+// Recorded crowd: craigsmith, CC0 https://freesound.org/people/craigsmith/sounds/438421/
+const {execFileSync}=require('child_process');
+const fs=require('fs'),path=require('path');
+const root=path.join(__dirname,'../assets/resources/sfx');
+fs.mkdirSync(root,{recursive:true});
+let seed=71;
+const rnd=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/2147483648)-1;
+const rate=24000,tau=Math.PI*2;
+let data;
+function start(sec){data=new Float32Array(Math.round(rate*sec))}
+function mix(delay,f){
+ for(let i=Math.round(delay*rate),j=0;i<data.length;i++,j++)data[i]+=f(j/rate);
+}
+function tone(freq,vol,decay,bend=0,delay=0){
+ mix(delay,t=>vol*Math.sin(tau*(t*freq+.028*bend*(1-Math.exp(-t/.028))))*Math.exp(-t/decay));
+}
+function air(vol,low,high,decay,rise=.001,delay=0){
+ let a=0,b=0;
+ mix(delay,t=>{
+  let n=rnd();a+=low*(n-a);b+=high*(n-b);
+  return vol*(b-a)*Math.exp(-t/decay)*(1-Math.exp(-t/rise))
+ });
+}
+function save(name){
+ let peak=.001;
+ for(let i=0;i<data.length;i++){
+  data[i]*=Math.min(1,i/12,(data.length-i)/340);
+  peak=Math.max(peak,Math.abs(data[i]));
+ }
+ for(let i=0;i<data.length;i++)data[i]*=.84/peak;
+ execFileSync('ffmpeg',['-loglevel','error','-y','-f','f32le','-ar',String(rate),'-ac','1','-i','-','-b:a','64k',path.join(root,name+'.mp3')],{input:Buffer.from(data.buffer)});
+}
+// Two close glass resonances, a very short tick and the hollow wood underneath.
+for(let i=0;i<3;i++){
+ start(.16+i*.065);
+ const f=[2540,2190,1940][i];
+ for(let k=0;k<2;k++){
+  tone(f*(1+k*.073),.53,.023+i*.01,35,k*.002);
+  tone(f*(1.62+k*.1),.26,.014+i*.004,0,k*.001);
+ }
+ air(1.1,.14,.98,.005);
+ tone(386,.26+i*.21,.026,115);
+ tone(142,.12+i*.27,.048,90);
+ if(i===2)air(.68,.018,.4,.035);
+ save(['tick','clack','smash'][i]);
+}
+start(.19);tone(171,.85,.033,250);tone(504,.25,.018,390);air(.8,.07,.54,.013);save('rubber');
+start(.26);tone(180,.8,.05,86);tone(330,.34,.035,15,.076);air(.67,.02,.58,.032);save('drop');
+start(.23);tone(552,.54,.016,640);tone(138,.78,.04,360);air(1.45,.062,.7,.041,.004);tone(1880,.23,.009);save('flick');
+start(.68);tone(74,.85,.17,178);tone(151,.34,.07,430);air(3,.008,.23,.19,.018);air(.9,.08,.69,.085,.009);
+for(let j=0;j<20;j++)air(.12+.12*rnd(),.13,.92,.008,.0002,.23+.21*rnd());save('fire');
+start(.67);tone(87,.97,.134,210);tone(279,.61,.09,142);
+for(const [f,g,d] of [[778,.54,.16],[1164,.35,.21],[2087,.34,.09],[3308,.31,.076]])tone(f,g,d,0,.009);
+air(1.7,.12,.96,.018);save('steel');
+for(let j=0;j<4;j++){
+ start(.19);
+ const f=[392,494,587,784][j];
+ tone(f,.78,.058,-57);tone(f*2,.28,.045,-35);tone(1600,.12,.009);save('pull'+j);
+}
+start(.96);
+mix(0,t=>(.74+.21*Math.sin(tau*t*6.25))*(Math.sin(tau*t*392)+.4*Math.sin(tau*t*588)+.14*Math.sin(tau*t*1176)));
+save('hold');
+start(1.44);
+let a=0,b=0,c=0;
+mix(0,t=>{
+ const v=rnd();a+=.21*(v-a);b+=.032*(v-b);c+=.105*(a-b-c);
+ return c*(.84+.16*Math.sin(tau*t*23.6)+.14*Math.sin(tau*t*12.5));
+});
+for(let j=0;j<39;j++){
+ let dt=(j+.24*rnd()+.25)*.036;
+ tone(205+54*rnd(),.04+.036*rnd(),.009,60,dt);
+ tone(870+240*rnd(),.009,.006,0,dt);
+}
+save('roll');
+start(1.68);
+const pcm=execFileSync('ffmpeg',['-loglevel','error','-ss','4.045','-t','1.68','-i',path.join(__dirname,'children-438421.mp3'),'-ac','1','-ar',String(rate),'-af','highpass=f=250,lowpass=f=8300','-f','f32le','-']);
+for(let i=0;i<data.length;i++)data[i]=pcm.readFloatLE(i*4)*Math.min(1,i/2400,(data.length-i)/14000);
+for(let j=0;j<12;j++)air(.09,.13,.95,.015,.0005,.26+j*.092+.036*rnd());
+save('cheer');

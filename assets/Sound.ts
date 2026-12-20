@@ -1,0 +1,145 @@
+import {sys, AudioClip, AudioSource, Node, resources} from 'cc';
+import {Skill} from './Match';
+
+const clamp=(x:number)=>Math.max(0,Math.min(1,x));
+
+export class Sound {
+ readonly levels=[70,80];
+ readonly enabled=[true,true];
+ private storageKey='marbles.audio.v1';
+ constructor(){
+  try{
+   const prefs=JSON.parse(sys.localStorage.getItem(this.storageKey)||'{}');
+   for(let i=0;i<2;i++){
+    const n=prefs.levels?.[i], on=prefs.enabled?.[i];
+    if(Number.isInteger(n)&&n>=0&&n<=100)this.levels[i]=n;
+    if(typeof on==='boolean')this.enabled[i]=on;
+   }
+  }catch{}
+ }
+ save(){
+  try{sys.localStorage.setItem(this.storageKey,JSON.stringify({levels:this.levels,enabled:this.enabled}))}catch{}
+ }
+ private get effects(){return this.enabled[1]?this.levels[1]/80:0}
+ preview(){this.play('clack',.65)}
+ adjust(){
+  if(this.music)this.music.volume=this.enabled[0]?.17*this.levels[0]/70:0;
+  if(!this.effects)for(const k in this.bank)this.bank[k].stop();
+ }
+ menu(dt:number){
+  if(!this.started)return;
+  const target=this.enabled[0]?.17*this.levels[0]/70:0;
+  this.music.volume=target+(this.music.volume-target)*Math.exp(-dt/.28);
+ }
+ pauseEffects(){
+  for(const k in this.bank)this.bank[k].stop();
+  this.held=this.rolling=false;
+ }
+ private bank:Record<string,AudioSource>={};
+ private music:AudioSource=null;
+ private requested=false;
+ private started=false;
+ private lastMix=0;
+ private duckUntil=-1;
+ private band=-1;
+ private held=false;
+ private rolling=false;
+ private pending=0;
+ private surface?:string;
+ private lastHit=-10;
+ private previous=0;
+ private cheerAt=-1;
+ private lastCheer=-10;
+ private lastDrop=-10;
+
+ load(parent:Node){
+  resources.load('after-school',AudioClip,(err,clip)=>{
+   if(err){console.warn('Music load failed',err);return}
+   if(!parent.isValid)return;
+   const n=new Node('After school');n.parent=parent;
+   const src=n.addComponent(AudioSource);
+   src.playOnAwake=false;src.loop=true;src.volume=0;src.clip=clip;
+   this.music=src;
+   if(this.requested)this.startMusic();
+  });
+  resources.loadDir('sfx',AudioClip,(err,clips)=>{
+   if(err){console.warn('Sound load failed',err);return}
+   if(!parent.isValid)return;
+   for(const clip of clips){
+    const n=new Node(clip.name);n.parent=parent;
+    const src=n.addComponent(AudioSource);
+    src.playOnAwake=false;src.loop=clip.name==='roll'||clip.name==='hold';
+    src.clip=clip;this.bank[clip.name]=src;
+   }
+  });
+ }
+ // First gesture unlocks playback. Replays leave the current phrase intact.
+ startMusic(){
+  this.requested=true;
+  if(this.started||!this.music)return;
+  this.started=true;this.music.play();
+ }
+ private mix(t:number,velocity:number){
+  const dt=Math.min(.05,t-this.lastMix);this.lastMix=t;
+  if(!this.started)return;
+  const target=this.enabled[0]?(t<this.duckUntil?.065:this.held||velocity>35?.09:.17)*this.levels[0]/70:0;
+  const current=this.music.volume;
+  const tau=current>target?.045:.38;
+  if(Math.abs(current-target)>.0005)
+   this.music.volume=target+(current-target)*Math.exp(-dt/tau);
+ }
+ private play(name:string,gain:number){
+  const src=this.bank[name];if(!src||!this.effects)return;
+  src.volume=clamp(gain*this.effects);src.play();
+ }
+ reset(){
+  for(const key in this.bank)this.bank[key].stop();
+  this.band=-1;this.held=this.rolling=false;this.pending=0;
+  this.duckUntil=this.cheerAt=-1;this.lastCheer=this.lastDrop=this.lastHit=-10;
+ }
+ charge(q:number){
+  const band=q<.03?-1:q<.32?0:q<.62?1:q<.92?2:3;
+  if(band>this.band)this.play('pull'+band,.16+.11*q);
+  this.band=band;
+  const hold=this.bank.hold;
+  if(!hold||!this.effects)return;
+  if(q>.04){
+   hold.volume=(.018+.07*q*q)*this.effects;
+   if(!this.held){hold.play();this.held=true}
+  }else if(this.held){hold.stop();this.held=false}
+ }
+ launch(skill:Skill,q:number){
+  this.charge(0);
+  this.duckUntil=this.lastMix+(skill?.68:.32);
+  this.play('flick',(.18+.52*q)*(skill?.64:1));
+  if(skill)this.play(skill===Skill.Fire?'fire':'steel',.42+.27*q);
+ }
+ contact(v:number,rubber:boolean,kind?:string){
+  // Coalesce substeps and simultaneous impacts, keeping the strongest transient.
+  if(v>this.pending){this.pending=v;this.surface=rubber?(kind||'eraser'):undefined}
+ }
+ drop(t:number){
+  if(t-this.lastDrop>.11){this.play('drop',.34);this.lastDrop=t}
+  if(this.cheerAt<0&&t-this.lastCheer>1.72)this.cheerAt=t+.15;
+ }
+ update(t:number,velocity:number){
+  const v=this.pending;this.pending=0;
+  if(v>=35&&(t-this.lastHit>.052||v>this.previous*1.55)){
+   const key=this.surface==='books'?'drop':this.surface==='case'?'clack':this.surface?'rubber':v<340?'tick':v<1050?'clack':'smash';
+   this.play(key,(.12+.74*Math.sqrt(clamp(v/2200)))*(this.surface?.76:1));
+   this.duckUntil=Math.max(this.duckUntil,t+.26);
+   this.previous=v;this.lastHit=t;
+  }
+  if(this.cheerAt>=0&&t>=this.cheerAt){
+   this.duckUntil=t+1.47;
+   this.play('cheer',.47);this.cheerAt=-1;this.lastCheer=t;
+  }
+  this.mix(t,velocity);
+  const roll=this.bank.roll;
+  if(!roll||!this.effects)return;
+  if(velocity>35){
+   roll.volume=.23*this.effects*Math.sqrt(clamp((velocity-35)/1750));
+   if(!this.rolling){roll.play();this.rolling=true}
+  }else if(this.rolling){roll.stop();this.rolling=false}
+ }
+}

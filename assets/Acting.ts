@@ -1,0 +1,115 @@
+import {Skill} from './Match';
+// Each value maps to a distinct drawing. Facing and rear views use the same pose order.
+export enum Pose { Idle, Sight, Windup, Flick, Worry, Flinch, Loss, Cheer }
+export enum Fan { Watch, Lean, Gasp, Jump }
+const sat=(x:number)=>Math.max(0,Math.min(1,x));
+const pulse=(x:number)=>Math.sin(Math.PI*sat(x));
+export type Motion={pose:number,x:number,y:number,angle:number};
+export class Acting {
+    private skill=Skill.Normal;
+    private aim=-1;
+    private side=-1;
+    private fired=-10;
+    private struck=-10;
+    private victim=-1;
+    private out=-10;
+    private lost=0;
+    private lean=0;
+    private power=0;
+    private since=0;
+    private bearing=0;
+    private impulse=0;
+    private direction=1;
+
+    target(side:number,dx:number,dy:number,offset:number,t:number,skill=Skill.Normal) {
+        this.skill=skill;
+        if(this.aim!==side){this.since=t;this.out=this.struck=this.fired=-10}
+        this.aim=side;
+        this.bearing=Math.max(-1,Math.min(1,offset/550+dx/345));
+        this.power=sat(Math.hypot(dx,dy)/245);
+    }
+    stop(){this.aim=-1}
+    shoot(side:number,t:number,dx:number,force:number,skill=Skill.Normal) {
+        this.skill=skill;
+        this.stop();this.side=side;this.fired=t;this.lean=Math.max(-1,Math.min(1,dx/1400));
+        this.power=sat(force/1900);this.out=this.struck=-10;
+    }
+    impact(side:number,t:number,speed:number,x:number) {
+        if(t-this.struck<.16 && speed<650)return;
+        this.victim=side;this.struck=t;this.impulse=sat(speed/950);this.direction=x>=836?1:-1;
+    }
+    drop(side:number,t:number,x:number) {
+        if(t-this.out>.24)this.lost=0;
+        this.lost|=1<<side;this.out=t;this.direction=x>=0?1:-1;
+    }
+    player(side:number,t:number):Motion {
+        const dt=t-this.fired,hit=t-this.struck,loss=t-this.out;
+        let pose=Pose.Idle,x=0,y=2*Math.sin(t*3+side),angle=Math.sin(t*2+side);
+        const me=this.aim===side;
+        if(this.aim>=0){
+            const p=this.power,r=sat((t-this.since)*8);
+            const shake=Math.sin(t*52)*sat((p-.7)/.3)*2;
+            pose=me?(p>.49?Pose.Windup:Pose.Sight):(p>.68?Pose.Flinch:Pose.Worry);
+            x=(this.bearing*(me?46:23)+(me?-p*17:p*5))*r+shake;
+            y+=(me?7+11*p:-8*p)*r;
+            angle+=r*(me?6*p:-4*p)+shake*.5;
+            if(me&&this.skill===Skill.Fire){
+                angle+=p*r*(8+2*Math.sin(t*24));x-=p*r*12;
+            }else if(me&&this.skill===Skill.Steel){
+                y+=p*r*13;angle-=p*r*9;x+=p*r*Math.sin(t*43)*3;
+            }
+        }else if(loss<1.45){
+            const lost=!!(this.lost & (1<<side));
+            pose=loss<.16?Pose.Flinch:lost?Pose.Loss:Pose.Cheer;
+            const kick=pulse(loss/.31), jump=pulse((loss-.12)/.44)+.66*pulse((loss-.63)/.38);
+            y+=lost?(-25*kick+11*pulse((loss-.22)/1.2)):-22*jump;
+            angle+=lost?8*kick*this.direction+4*Math.sin(loss*19):6*jump;
+            x+=lost?Math.sin(loss*36)*6*(1-loss/1.45):jump*6;
+        }else if(this.skill&&dt<.32){
+            const fire=this.skill===Skill.Fire,attack=this.side===side;
+            const snap=pulse(dt/(fire?.22:.31)),kick=pulse((dt-.12)/.20);
+            if(attack){
+                pose=Pose.Flick;
+                x+=snap*(fire?48:20)*(this.lean<0?-1:1);
+                y+=fire?-41*snap+7*kick:-23*snap+18*kick;
+                angle+=fire?-15*snap:7*snap-12*kick;
+            }else{
+                pose=Pose.Flinch;y-=16*snap;angle+=snap*(fire?8:-7);
+            }
+        }else if(dt<.22 || (hit>.5&&dt<.39)){
+            const k=pulse(dt/.43);
+            pose=this.side===side?Pose.Flick:Pose.Worry;
+            x+=k*this.lean*36;
+            y-=k*(this.side===side?22+9*this.power:8);
+            angle+=k*(this.side===side?-8:4);
+        }else if(hit<.5){
+            const recoil=pulse(hit/.35)*this.impulse;
+            pose=this.victim===side?(this.impulse<.42?Pose.Worry:Pose.Flinch):Pose.Sight;
+            x+=recoil*this.direction*(this.victim===side?19:6);
+            y-=recoil*(this.victim===side?18:6);
+            angle+=recoil*this.direction*9;
+        }
+        return {pose,x,y,angle};
+    }
+    fan(i:number,t:number):Motion {
+        const delay=[.08,.14,.0,.21][i],hit=t-this.struck-delay,out=t-this.out-delay;
+        const fire=t-this.fired-delay;
+        let pose=Fan.Watch,x=0,y=1.8*Math.sin(3*t+i*2),angle=1.4*Math.sin(2.8*t+i);
+        if(this.aim>=0){
+            const k=sat((t-this.since-delay)*6);
+            if(k>.35)pose=Fan.Lean;
+            x=k*(6+this.bearing*4);y+=k*(3+this.power*3);angle-=k*5;
+        }else if(out>=0&&out<1.55){
+            const jump=pulse((out-.18)/.40)+.72*pulse((out-.72)/.36)+.45*pulse((out-1.13)/.3);
+            pose=out<.23?Fan.Gasp:Fan.Jump;
+            y-=jump*(17+2*i);angle+=jump*(i%2?7:-6);x+=jump*(i%2?4:-4);
+        }else if(hit>=0&&hit<.52){
+            pose=this.impulse<.42?Fan.Lean:Fan.Gasp;y-=pulse(hit/.4)*11*this.impulse;angle+=pulse(hit/.4)*6*this.impulse;
+        }else if(this.skill&&fire>=0&&fire<.42){
+            pose=this.skill===Skill.Fire?Fan.Jump:Fan.Gasp;
+            y-=pulse(fire/.42)*(this.skill===Skill.Fire?16:9);
+            angle+=pulse(fire/.42)*(i%2?6:-6);
+        }else if(fire>=-delay&&fire<.65){pose=Fan.Lean;x+=6*pulse(fire/.6)}
+        return {pose,x,y,angle};
+    }
+}
