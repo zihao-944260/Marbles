@@ -91,3 +91,14 @@ for(const [at,v] of [[0,.47],[.38,.74],[.78,1]]){
  }
 }
 save('heels');
+// A short, rising brush of straw over a wooden desktop.
+seed=962;
+start(1.4);
+let sweepLow=0,sweepHigh=0;
+mix(.08,t=>{
+ const n=rnd(),p=Math.min(1,t/1.15);
+ sweepLow+=.08*(n-sweepLow);sweepHigh+=(.26+.58*p)*(n-sweepHigh);
+ return (sweepHigh-sweepLow)*Math.sin(Math.PI*p)**2*(.74+.18*Math.cos(54*t)+.08*Math.sin(137*t));
+});
+for(let i=0;i<16;i++)air(.13,.04,.87,.042,.004,.22+i*.049);
+save('sweep');

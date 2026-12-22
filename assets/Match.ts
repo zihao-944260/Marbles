@@ -1,4 +1,5 @@
-import {Body,advance,slide,movingProps,resolve,Prop,speed,tick} from './Dynamics';
+import {sweatFactor} from './Incidents';
+import {Body,crosswind,advance,slide,movingProps,resolve,Prop,speed,tick} from './Dynamics';
 
 type Piece=Body & {red:number};
 export enum Skill { Normal, Fire, Steel }
@@ -7,12 +8,29 @@ export const names=['','烈焰弹','重铁弹'];
 export type Shot={skill:Skill,index:number,angle:number,force:number};
 export type Result='blue'|'red'|'draw'|null;
 
+// Cyclic order: rock beats scissors, scissors beats paper, paper beats rock.
+export enum Hand { Rock, Scissors, Paper }
+export function toss(random=Math.random){
+ const blue:Hand=Math.floor(random()*3);
+ const red:Hand=(blue+1+Math.floor(random()*2))%3;
+ return {hands:[blue,red],first:(blue+1)%3===red?0:1};
+}
+
 export class Match {
  layout:Prop[]=[];
- side=0;
+ side:number;
+ constructor(readonly first=0){this.side=first}
  round=1;
  result:Result=null;
  private patrolRound=0;
+ private windyUntil=0;
+ private windForce=0;
+ private sweatRound=0;
+ beginWind(){this.windyUntil=this.round+2;this.windForce=Math.random()<.5?-crosswind:crosswind}
+ get wind(){return !this.result&&this.round<this.windyUntil?this.windForce:0}
+ get windyRounds(){return this.wind?this.windyUntil-this.round:0}
+ beginSweat(){this.sweatRound=this.round}
+ get sweating(){return !this.result&&this.sweatRound===this.round}
  beginPatrol(){this.patrolRound=this.round}
  get patrolling(){return !this.result&&this.round===this.patrolRound}
  get limit(){return this.patrolling?.6:1}
@@ -28,15 +46,16 @@ export class Match {
   if(skill)this.readyAt[this.side][skill]=this.round+3;
   return true;
  }
- settle(pieces:Piece[]){
+ settle(pieces:Piece[],shot=true){
   if(this.result)return;
   const blue=pieces.some(b=>!b.red&&!b.fall),red=pieces.some(b=>b.red&&!b.fall);
   if(!blue||!red){
    this.result=blue?'blue':red?'red':'draw';
    return;
   }
+  if(!shot)return;
   this.side=1-this.side;
-  if(!this.side)this.round++;
+  if(this.side===this.first)this.round++;
  }
 }
 
@@ -48,7 +67,9 @@ export class Planner {
  private candidates:(Shot & {bonus:number})[]=[];
  private bestScore=-Infinity;
  best:Shot=null;
+ readonly releaseDelay:number;
  constructor(private pieces:Piece[],private match=new Match()){
+  this.releaseDelay=match.sweating?1.54+Math.random()*.45:.9;
   const routes:{index:number,angle:number,d:number,cluster:boolean}[]=[];
   pieces.forEach((a,index)=>{
    if(!a.red||a.fall)return;
@@ -77,6 +98,10 @@ export class Planner {
  evaluate(){
   const shot=this.candidates.pop();
   if(!shot)return true;
+  if(this.match.sweating){
+   const q=(Math.sqrt(.55*.55+1.8*shot.force/maxSpeed[shot.skill])-.55)/.9*sweatFactor(this.releaseDelay);
+   shot.force=maxSpeed[shot.skill]*q*(.55+.45*q);
+  }
   const trial=this.pieces.map(({x,y,fall,red})=>({x,y,fall,red,vx:0,vy:0,rollX:0,rollY:0,spin:0}));
   const layout=this.match.layout.map(p=>({...p}));
   const striker=trial[shot.index];
@@ -86,7 +111,7 @@ export class Planner {
    slide(layout);
    for(const b of trial){
     if(b.fall)continue;
-    advance(b,tick);
+    advance(b,tick,this.match.wind,layout,trial);
 
    }
    resolve(trial,layout,shot.skill===Skill.Steel?striker:null,quiet);

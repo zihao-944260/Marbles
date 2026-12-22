@@ -30,6 +30,13 @@ export class Sound {
   }
  }
  private get effects(){return this.enabled[1]?this.levels[1]/80:0}
+ countIn(beat:number){
+  if(beat===2){this.play('flick',.34);this.play('cheer',.23)}
+  else this.play(beat?'clack':'tick',.55);
+ }
+ toss(){this.play("flick",.28)}
+ bounce(i:number){this.play(i?"tick":"clack",[.64,.38,.22][i])}
+ sweep(){this.play('sweep',.57)}
  preview(){this.play('clack',.65)}
  adjust(){
   if(this.music)this.music.volume=!this.quiet&&this.enabled[0]?.17*this.levels[0]/70:0;

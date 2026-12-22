@@ -22,3 +22,19 @@ for(const lost of [1,2,3]){
  check(m.side===0&&m.round===1);
 }
 console.log('Match passed');
+
+import {toss} from '../assets/Match';
+for(let i=0;i<3;i++)for(let first=0;first<2;first++){
+ const rolls=[(i+.5)/3,(first+.5)/2];
+ const duel=toss(()=>rolls.shift());
+ check(duel.first===first&&duel.hands[0]===i);
+ check([[0,1],[1,2],[2,0]].some(([w,l])=>duel.hands[first]===w&&duel.hands[1-first]===l));
+ const game=new Match(duel.first);
+ check(game.side===first&&game.round===1);
+ game.settle(table,false);
+ check(game.side===first&&game.round===1);
+ game.settle(table);
+ check(game.side!==first&&game.round===1);
+ game.settle(table);
+ check(game.side===first&&game.round===2);
+}

@@ -120,9 +120,9 @@ export class Acting {
         if(t<this.departure+.7){
             const age=t-this.arrival-delay,exit=t-this.departure-delay;
             const jump=pulse(age/.28),duck=sat((age-.16)/.25)*(1-sat(exit/.32));
-            const peek=pulse((age-.55)/.66)+pulse(((age+i*.71)%3.4-2)/1.1);
+            const peek=age<1.35?pulse((age-.55)/.66):pulse(((age-1.35+i*.55)%3.4-2)/1.1);
             pose=exit>.12?Fan.Watch:age<0?Fan.Watch:age<.21?Fan.Gasp:Fan.Lean;
-            y+=duck*([87,92,112,97][i]-peek*24)-jump*22-16*pulse(exit/.42);
+            y+=duck*([87,92,112,97][i]-peek*58)-jump*22-16*pulse(exit/.42);
             angle+=(i%2?1:-1)*(jump*13+duck*(3+peek*7));
             x+=(i%2?1:-1)*duck*peek*9;
             return {pose,x,y,angle};
@@ -144,4 +144,51 @@ export class Acting {
         }else if(fire>=-delay&&fire<.65){pose=Fan.Lean;x+=6*pulse(fire/.6)}
         return {pose,x,y,angle};
     }
+}
+
+// Shared cover choreography. Keep the landing distance fixed on extra-wide screens.
+export function challenger(side:number,t:number,extra:number):Motion{
+ const dir=side?1:-1;
+ const slide=sat(t/.37),land=sat((t-.37)/.21);
+ const recoil=Math.sin(land*Math.PI)*(1-land);
+ const off=(730+extra)*(1-slide*slide*(3-2*slide));
+ return {pose:side?Pose.Sight:Pose.Flick,x:dir*(off-53*recoil),
+  y:Math.sin(t*2.3+side)*6+30*(1-slide)-16*recoil,
+  angle:dir*(3+Math.sin(t*1.9+side)+10*(1-slide)-9*recoil)};
+}
+export function coverPop(age:number){
+ if(age<=0)return 0;
+ if(age<.12)return 1.18*(1-(1-age/.12)**2);
+ if(age<.23)return 1.18-.24*sat((age-.12)/.11);
+ if(age<.32)return 1-.06*(1-(age-.23)/.09)**2;
+ return 1;
+}
+export const letterStart=(index:number)=>.42+.14*index;
+export const entranceDuration=letterStart(3)+.32;
+
+// The lens first tracks across the far player, then eases toward a blue marble.
+// Angles in degrees. The final pose must match the fixed projection used by aiming.
+export const faceOffBeats=[.12,.82,1.52],faceOffDuration=2.12;
+export function flyIn(t:number,focusX:number){
+ const smooth=(u:number)=>{const a=sat(u);return a*a*(3-2*a)};
+ const pan=smooth(t/1.05),pull=smooth((t-.36)/1.16);
+ const approach=1-pull,dir=focusX<0?-1:1;
+ const sweep=dir*(1-pan)-focusX/520*pan;
+ return {x:-sweep*49*approach,y:19*approach,z:-74*approach,
+  pitch:(7.9-4.9*pan)*approach,yaw:sweep*6.6*approach,roll:dir*(3.5-6*pan)*approach,
+  zoom:1+1.37*approach,beat:faceOffBeats.filter(at=>t>=at).length-1};
+}
+
+// Three downbeats. Raise the fist slowly and snap it down just before each beat.
+export const sweepTime=.32,duelDuration=2.24;
+export const duelBeats=[.49,.77,1.05];
+export const duelBeat=(t:number)=>duelBeats.filter(v=>t>=v).length-1;
+export function duelMotion(t:number){
+ const beat=duelBeat(t),age=t-duelBeats[2];
+ const start=duelBeats[beat]??sweepTime;
+ const phase=beat===2?0:sat((t-start)/(duelBeats[beat+1]-start));
+ const lift=beat===2?0:Math.sin(Math.PI*(phase<.66?phase/.66*.5:.5+(phase-.66)/.34*.5));
+ const reveal=age>=0;
+ const kick=age<0?0:Math.sin(age*25)*Math.exp(-age*10);
+ return {beat,age,lift,reveal,kick};
 }

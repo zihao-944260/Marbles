@@ -1,14 +1,32 @@
-import {Node,Color,Graphics,Label,UITransform,Layers,Sprite,SpriteFrame,Texture2D,view} from 'cc';
+import {Incident,titles} from './Incidents';
+import {Node,Color,Graphics,Label,UITransform,Layers,Sprite,SpriteFrame,Texture2D,view,Rect} from 'cc';
 
 const black=new Color(10,8,13),paper=new Color(255,249,224),red=new Color(247,12,29);
 const clamp=(v:number)=>Math.min(1,Math.max(0,v));
-function layer(parent:Node,name:string){
+export function layer(parent:Node,name:string){
  const n=new Node(name);n.layer=Layers.Enum.UI_2D;n.parent=parent;n.addComponent(UITransform);return n;
 }
-function polygon(g:Graphics,c:Color,...p:number[]){
+export function polygon(g:Graphics,c:Color,...p:number[]){
  g.fillColor=c;g.moveTo(p[0],p[1]);
  for(let i=2;i<p.length;i+=2)g.lineTo(p[i],p[i+1]);
  g.close();g.fill();
+}
+export function paintField(bg:Graphics,base:Color,focus=420){
+  bg.clear();
+  polygon(bg,base,-1200,-600,1200,-600,1200,600,-1200,600);
+  const dark=new Color(base.r*.72,base.g*.72,base.b*.72);
+  for(let i=0;i<42;i++){
+   const a=i*2*Math.PI/42,x=Math.cos(a),y=Math.sin(a),r=180+i%5*65;
+   polygon(bg,i%3?dark:black,focus+x*r,y*r,focus+x*1950,y*1950,focus+x*1950-y*112,y*1950+x*112);
+  }
+  for(const sign of [-1,1]){
+   polygon(bg,black,-1200,sign*555,1200,sign*265,1200,sign*600,-1200,sign*600);
+   polygon(bg,paper,-1200,sign*520,740,sign*303,1200,sign*215,1200,sign*247);
+   for(let i=0;i<32;i++)for(let j=0;j<9;j++){
+    bg.circle(sign*(1170-i*20),sign*(490-j*20+i*3),8-j*.82);
+   }
+   bg.fillColor=dark;bg.fill();
+  }
 }
 // Each character is drawn on a 100 x 100 grid, then projected onto the pennant.
 const headline=[
@@ -54,25 +72,19 @@ export class Teacher {
  private shine:Node;
  private letters:Node[]=[];
  private time=0;
- private due=0;
- constructor(parent:Node,texture:Texture2D){
+ incident=Incident.Teacher;
+ private original:Node[];
+ private cards:SpriteFrame[]=[];
+ private words:Label[]=[];
+ private portrait:Sprite;
+ private originalFrame:SpriteFrame;
+ private tag:Label;
+ private paintField:(c:Color)=>void;
+ constructor(parent:Node,texture:Texture2D,sheet:Texture2D){
   this.stage=layer(parent,'Classroom alert');
   this.field=layer(this.stage,'Speed lines');
   const bg=this.field.addComponent(Graphics);
-  polygon(bg,red,-1200,-600,1200,-600,1200,600,-1200,600);
-  const dark=new Color(185,0,23);
-  for(let i=0;i<42;i++){
-   const a=i*2*Math.PI/42,x=Math.cos(a),y=Math.sin(a),r=180+i%5*65;
-   polygon(bg,i%3?dark:black,420+x*r,y*r,420+x*1950,y*1950,420+x*1950-y*112,y*1950+x*112);
-  }
-  for(const sign of [-1,1]){
-   polygon(bg,black,-1200,sign*555,1200,sign*265,1200,sign*600,-1200,sign*600);
-   polygon(bg,paper,-1200,sign*520,740,sign*303,1200,sign*215,1200,sign*247);
-   for(let i=0;i<32;i++)for(let j=0;j<9;j++){
-    bg.circle(sign*(1170-i*20),sign*(490-j*20+i*3),8-j*.82);
-   }
-   bg.fillColor=dark;bg.fill();
-  }
+  this.paintField=base=>paintField(bg,base);
   this.burst=layer(this.stage,'Impact stars');
   const stars=this.burst.addComponent(Graphics);
   for(const [x,y,r] of [[0,0,580],[-1100,334,114],[-878,-345,85],[410,260,98]]){
@@ -100,9 +112,19 @@ export class Teacher {
   alert.string='W A R N I N G';alert.fontSize=27;alert.lineHeight=35;alert.isBold=true;alert.color=black;
   alert.node.setPosition(-449,220);alert.node.angle=-14;
   polygon(g,black,108,35,114,22,129,21,117,11,120,-3,108,5,95,-3,98,11,87,21,102,22);
-  this.letters=drawTitle(this.banner);
+  this.tag=alert;
+  this.original=drawTitle(this.banner);
+  for(let i=0;i<5;i++){
+   const l=layer(this.banner,'Headline').addComponent(Label);
+   l.color=black;l.isBold=true;
+   this.words.push(l);
+   const tile=new SpriteFrame(),size=sheet.width/3;
+   tile.texture=sheet;tile.rect=new Rect(i%3*size+1,Math.floor(i/3)*size+1,size-2,size-2);
+   this.cards.push(tile);
+  }
   this.actor=layer(this.stage,'Teacher');
   const sprite=this.actor.addComponent(Sprite),frame=new SpriteFrame();
+  this.portrait=sprite;this.originalFrame=frame;
   frame.texture=texture;sprite.sizeMode=Sprite.SizeMode.CUSTOM;sprite.spriteFrame=frame;
   this.actor.getComponent(UITransform).setContentSize(808,877);
   this.shine=layer(this.actor,'Lens flash');this.shine.setPosition(-153,240);this.shine.angle=18;
@@ -112,12 +134,30 @@ export class Teacher {
  }
  reset(){
   this.stage.active=false;
-  this.due=2+Math.floor(Math.random()*3);
+
  }
  get active(){return this.stage.active}
- betweenRounds(round:number){
-  if(round!==this.due)return;
-  this.due=0;this.time=0;this.stage.active=true;this.update(0);
+ play(id:Incident){
+  this.incident=id;
+  const teacher=id===Incident.Teacher;
+  this.paintField([red,new Color(255,129,15),new Color(14,191,225),new Color(48,207,131),new Color(255,195,18),new Color(103,112,250)][id]);
+  this.tag.string=['W A R N I N G','I M P A C T','W I N D','B O N U S','C L E A N','T I M I N G'][id];
+  this.portrait.spriteFrame=teacher?this.originalFrame:this.cards[id-1];
+  this.actor.getComponent(UITransform).setContentSize(teacher?808:724,teacher?877:724);
+  this.shine.active=teacher;
+  for(const n of this.original)n.active=teacher;
+  const title=titles[id];
+  this.letters=teacher?this.original:[];
+  let x=-585;
+  this.words.forEach((l,i)=>{
+   l.node.active=!teacher&&i<title.length;
+   if(!l.node.active)return;
+   const w=(title.length===4?[192,172,151,126]:[165,150,130,109,88])[i];
+   l.string=title[i];l.fontSize=w-9;l.lineHeight=w+10;
+   l.node.setPosition(x+w/2,9+.045*(x+w/2));l.node.angle=i%2?-3:4;
+   x+=w;this.letters.push(l.node);
+  });
+  this.time=0;this.stage.active=true;this.update(0);
  }
  update(dt:number){
   const t=this.time+=dt;
@@ -132,11 +172,17 @@ export class Teacher {
   this.burst.angle=12*t-10;
   this.banner.setPosition(-span*(enter**3+exit**3),-8);
   this.banner.setScale(1.25,1.25,1);
-  this.actor.setPosition(492+span*(slide**3+exit**3)-26*t,-65-97*slide);
+  this.actor.setPosition(510+span*(slide**3+exit**3)-26*t,-65-97*slide);
   this.actor.angle=-7*slide+2*t;
+  if(this.incident!==Incident.Teacher){
+   const beat=Math.sin(9*t);
+   this.actor.angle+=this.incident===Incident.Bump?13*Math.sin(52*t)*slide:beat*3;
+   const k=1+.035*beat;
+   this.actor.setScale(k,k,1);
+  }else this.actor.setScale(1,1,1);
   this.letters.forEach((n,i)=>{
    const p=clamp((t-.11-i*.035)/.14);
-   const k=p+.42*Math.sin(p*Math.PI);n.setScale(k,k,1);
+   const k=p+.42*Math.sin(p*Math.PI);n.setScale(k,this.incident===Incident.Teacher?k:k*(1.62-i*(this.letters.length===4?.225:.14)),1);
   });
   const glint=Math.sin(Math.PI*clamp((t-.41)/.36));
   this.shine.setScale(glint,glint,1);

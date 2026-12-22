@@ -66,17 +66,22 @@ CCProgram desk-fs %{
       vec2 tile = vec2(mod(params.y,4.),floor(params.y/4.));
       vec2 uv = v_uv;
       bool badge = params.x>4.5;
-      float radius = length(uv-.5);
       if(badge){
-        if(radius>.5) discard;
-        if(radius>.448) return vec4(radius>.478?vec3(.09,.055,.09):vec3(1.,.92,.69),1.);
-        uv = (uv-.5)*.68+vec2(.50,.437);
+        vec2 q=uv-.5;
+        q.x*=1.-2.*params.w;
+        vec2 edge=abs(vec2(q.x+.14*q.y,q.y-.055*q.x));
+        float rim=max(max(edge.x,edge.y),.64*(edge.x+edge.y));
+        if(rim>.436) discard;
+        if(rim>.364) return vec4(rim>.403||rim<.382?vec3(.06,.04,.10):vec3(1.,.97,.86),1.);
+        uv=(uv-.5)*.78+vec2(.50,.437);
       }
       vec3 texel = texture(mainTexture,(tile+clamp(uv,.006,.994))/vec2(4.,params.z)).rgb;
       float green = texel.g-max(texel.r,texel.b);
       if(green>.47) {
         if(!badge) discard;
-        return vec4(mix(vec3(.08,.50,.91),vec3(.95,.24,.08),params.w),1.);
+        vec3 team=mix(vec3(.06,.41,.94),vec3(.94,.12,.24),params.w);
+        float spot=length(fract(v_uv*17.)-.5);
+        return vec4(team*(spot<.23?.5:1.),1.);
       }
       texel.g=min(texel.g,max(texel.r,texel.b)+.015);
       return vec4(texel,1.);
@@ -86,6 +91,15 @@ CCProgram desk-fs %{
       vec2 p = (v_projected.xy/v_projected.z-.5)*vec2(1672.,941.);
       if (params.x > -1.5) {
         p=(v_uv-.5)*params.yz;
+        // The panorama also contains the desk. Follow its projected edges
+        // during a bump so the stationary painting cannot leave a second rim.
+        if(params.w!=0.){
+          float dx=params.w;
+          float depthScale=.8733*(1.+min(p.y,339.)/982.5);
+          float mask=smoothstep(-222.,-195.,p.y)*(1.-smoothstep(411.,470.,p.y))
+                     *(1.-smoothstep(460.+.616*(p.y+187.),552.+.616*(p.y+187.),abs(p.x)));
+          p-=mask*(depthScale*vec2(dx,-abs(dx)*.32)+.00041888*dx*vec2(p.y,-p.x));
+        }
         // Beyond the painted field, fit only the outer walls and floor, never the play area.
         vec2 limits=vec2(770.,p.y<0.?208.:410.);
         vec2 margin=max(params.yz*.5-limits,vec2(1.));

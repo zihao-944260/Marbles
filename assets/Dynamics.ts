@@ -3,9 +3,34 @@ export const R=39, tick=1/240;
 export type Body={x:number,y:number,vx:number,vy:number,fall:number,rollX:number,rollY:number,spin:number};
 export type Contact=(a:Body,b:Body|null,v:number,x:number,y:number,kind?:Kind)=>void;
 export const speed=(b:Body)=>Math.hypot(b.vx,b.vy);
-export function advance(b:Body,h:number){
+export const crosswind=360;
+const bendRadius=1300;
+// Ambient drift is displacement, not shot velocity. It cannot hold a turn open.
+// Stop a resting ball against a book or another marble without shoving the obstacle.
+export const driftRate=22;
+function drift(b:Body,dx:number,layout?:Prop[],balls?:Body[]){
+ const x=b.x+dx,y=b.y;
+ if(layout)for(const p of layout){
+  if(!p.fall&&clearance(p,{x,y})<R&&clearance(p,{x,y})<clearance(p,b))return;
+ }
+ if(balls)for(const a of balls){
+  if(a===b||a.fall||(a.x-b.x)*dx<=0)continue;
+  if((x-a.x)**2+(y-a.y)**2<4*R*R)return;
+ }
+ b.x=x;
+}
+export function advance(b:Body,h:number,wind=0,layout?:Prop[],balls?:Body[]){
  if(b.fall){
   b.fall+=h;b.x+=b.vx*h;b.y+=b.vy*h;return;
+ }
+ if(wind&&!b.vx&&!b.vy)drift(b,h*driftRate*wind/crosswind,layout,balls);
+ else if(wind){
+  // Turn by distance travelled across the wind, so fast shots also curve.
+  // Rotate without adding speed, then apply a push weaker than rolling resistance.
+  const angle=wind/crosswind*b.vy*h/bendRadius;
+  const c=Math.cos(angle),s=Math.sin(angle),vx=b.vx;
+  b.vx=vx*c+b.vy*s+wind*h*Math.min(1,speed(b)/120);
+  b.vy=b.vy*c-vx*s;
  }
  const v=speed(b);
  if(v){
@@ -255,4 +280,41 @@ export function resolve(balls:Body[],layout:Prop[],heavy:Body|null,hit:Contact){
  for(const p of layout)if(p.family&&!p.fall){
   p.z=Math.max(p.support,p.z-330*tick);p.settling=p.z>p.support;
  }
+}
+
+export const maxTeam=6,deskDepth=1500;
+const minTeam=3;
+// Project both centers onto the same image plane. The common focal length cancels.
+export function crowded(a:Point,b:Point){
+ const da=deskDepth-.8*a.y-.6*R,db=deskDepth-.8*b.y-.6*R;
+ const dx=a.x*db-b.x*da,dy=(.6*a.y-.8*R)*db-(.6*b.y-.8*R)*da;
+ return Math.hypot(dx,dy)<(R+5)*(da+db);
+}
+export function opening(previous:Prop[]=[],random=Math.random){
+ const count=minTeam+Math.floor(random()*(maxTeam-minTeam+1));
+ // Leave extra depth between rows because the camera foreshortens the desk.
+ for(let pass=0;pass<8;pass++){
+  const layout=arrange([],previous,random);
+  if(!['books','case','tape'].every(kind=>layout.some(p=>p.kind===kind)))continue;
+  const teams=[1,-1].map(sign=>{
+   const spots:Point[]=[];
+   for(let trial=0;trial<400&&spots.length<count;trial++){
+    const x=random()*1040-520,y=sign*(78+random()*288);
+    if(y>306&&Math.abs(x)<130)continue;
+    if(spots.some(p=>Math.hypot(x-p.x,y-p.y)<96||crowded(p,{x,y})))continue;
+    if(layout.some(p=>clearance(p,{x,y})<R+24||
+     (p.kind==='books'&&clearance(p,{x,y:y+42})<R+14)))continue;
+    spots.push({x,y});
+   }
+   return spots;
+  });
+  if(teams.every(team=>team.length===count))return {layout,teams};
+ }
+ // Bounded fallback for repeatedly crowded layouts, with two clear rows per team.
+ const layout=[prop('eraser',-563,0),prop('eraser',563,0),prop('books',-310,0),
+  prop('case',42,0),prop('tape',370,0)];
+ const teams=[1,-1].map(sign=>Array.from({length:count},(_,i)=>({
+  x:(i%3-1)*340+(random()-.5)*56,y:sign*((i<3?172:360)+random()*4)
+ })));
+ return {layout,teams};
 }
