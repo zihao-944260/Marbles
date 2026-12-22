@@ -1,16 +1,0 @@
-12-20-2026 23:34:25 - log: Load engine in /Applications/Cocos/Creator/3.8.8/CocosCreator.app/Contents/Resources/resources/3d/engine
-12-20-2026 23:34:26 - log: Register native engine in /Applications/Cocos/Creator/3.8.8/CocosCreator.app/Contents/Resources/resources/3d/engine/native
-12-20-2026 23:34:26 - log: Request namespace: device-list
-12-20-2026 23:34:31 - log: [RB] extension loaded v0.1.20 sha256=a9c665947288e4211f7193fd4a93f140bf994434bd945e3953aeaeaeabad180b path=/Users/duan/.CocosCreator/builtin-extensions/3.8.8/runtime-bridge
-12-20-2026 23:34:32 - warn: web-mobile 插件构建配置无版本号，将跳过数据迁移
-12-20-2026 23:34:38 - warn: 构建参数 mainBundleCompressionType (merge_dep) 校验失败,  compression type(undefined) is invalid for this platform!, 将会使用默认值 "merge_dep"
-12-20-2026 23:34:38 - log: 2026-12-20 23:34:38 - log: Asset DB is paused with build!
-
-12-20-2026 23:34:38 - log: 2026-12-20 23:34:38 - log: creating executor ...
-
-12-20-2026 23:34:38 - log: 2026-12-20 23:34:38 - log: run build task 查询 Asset Bundle success in 99 ms√, progress: 14%
-
-12-20-2026 23:34:38 - log: 2026-12-20 23:34:38 - log: run build task 查询 Asset Bundle success in 4 ms√, progress: 19%
-
-12-20-2026 23:34:38 - log: 2026-12-20 23:34:38 - log: [buildPolyfillsCommand]enter sub process 79427, 9229, see: chrome://inspect/#devices
-

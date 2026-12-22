@@ -1,0 +1,4 @@
+# Cocos Creator build output and generated editor caches
+/build/
+/library/
+/temp/
