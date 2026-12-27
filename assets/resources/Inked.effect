@@ -6,6 +6,8 @@ CCEffect %{
       rasterizerState: { cullMode: none }
       properties: &surface
         mainTexture: { value: white }
+        rims: { value: [0, 0, 0, 0] }
+        registration: { value: [0, 0, 0, 0] }
         params: { value: [0, 0, 0, 1] }
   - passes:
     - vert: desk-vs:vert
@@ -29,7 +31,7 @@ CCProgram desk-vs %{
   out vec2 v_uv;
   out vec3 v_projected;
   out vec3 v_core;
-  uniform Paint { vec4 params; };
+  uniform Paint { vec4 rims; vec4 registration; vec4 params; };
   vec4 vert () {
     vec4 p = cc_matWorld * vec4(a_position,1.);
     v_core = a_normal;
@@ -56,7 +58,7 @@ CCProgram desk-fs %{
   in vec3 v_projected;
   in vec3 v_core;
   uniform sampler2D mainTexture;
-  uniform Paint { vec4 params; };
+  uniform Paint { vec4 rims; vec4 registration; vec4 params; };
   vec4 frag () {
     if(params.x>5.5) return vec4(v_core,params.w);
     // Four columns of independent cel drawings. Key out the green matte before depth writes.
@@ -105,6 +107,20 @@ CCProgram desk-fs %{
         p-=sign(p)*max(abs(p)-limits,vec2(0.))*(1.-fit);
       }
       vec2 uv=(vec2(1019.,381.)+p*vec2(.777,.764))/vec2(2043.,770.);
+      // Interpolate the two side rails independently. The backdrop and the depth
+      // mesh use the same map, with the panorama perimeter held fixed.
+      if (rims.x>0.) {
+        float t=clamp((p.y+187.5)/526.,0.,1.);
+        vec2 rails=mix(rims.xy,rims.zw,t);
+        float u=(p.x+423.+324.*t)/(848.+648.*t);
+        float x=mix(rails.x,rails.y,u)/2043.;
+        float y=mix(registration.x,registration.y,t)/770.;
+        uv.x=mix(uv.x,x,clamp(min(uv.x,1.-uv.x)*5.,0.,1.));
+        float dy=y-(381.+(-187.5+526.*t)*.764)/770.;
+        uv.y+=dy*clamp(min(uv.y,1.-uv.y)*6.,0.,1.);
+      }else{
+        uv.y+=registration.z*min(1.,min(uv.y*3.3,(1.-uv.y)*6.))/770.;
+      }
       return texture(mainTexture,uv);
     }
     if (params.x < 0.5) return texture(mainTexture,v_projected.xy/v_projected.z);

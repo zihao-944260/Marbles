@@ -35,7 +35,8 @@ export function advance(b:Body,h:number,wind=0,layout?:Prop[],balls?:Body[]){
  const v=speed(b);
  if(v){
   // Rolling resistance reaches rest in finite time, including the last slow turn.
-  const f=Math.max(0,1-h*(1.04+480/v));
+  const wet=layout?.some(p=>p.kind==='puddle'&&clearance(p,b)<0);
+  const f=Math.max(0,1-h*(1.04+480/v)*(wet?.36:1));
   b.x+=b.vx*h*(1+f)/2;b.y+=b.vy*h*(1+f)/2;
   b.vx*=f;b.vy*=f;
  }
@@ -84,13 +85,33 @@ export function collide(a:Body,b:Body,heavy:Body|null,hit:Contact,defense=0){
 }
 
 // Half-extents on the desk. The same rounded profiles drive mesh and contacts.
-type Kind='books'|'case'|'tape'|'eraser';
+// Half width, half depth, corner radius, restitution, mass and sliding friction.
+export const venues=['classroom','shop','court','yard'] as const;
+export type Venue=typeof venues[number];
+const goods={
+ cone:[54,54,54,.64,1.6,840],
+ tennis:[42,42,42,.94,.86,510],
+ baton:[96,23,23,.82,1.36,690],
+ puddle:[115,68,55,0,Infinity,0],
+ top:[61,61,61,.88,Infinity,0],
+ melon:[72,72,72,.34,2.8,1000],
+ cup:[50,50,50,.73,1.9,830],
+ fan:[65,83,55,.4,.85,1160],
+ soda:[100,34,31,.9,3.1,670],
+ chips:[62,81,16,.18,1.1,950],
+ cap:[46,46,46,.86,.56,460],
+ milk:[48,64,6,.46,2.5,870],
+ chocolate:[70,38,5,.58,1.45,780],
+ candy:[58,25,17,.67,.43,580],
+ biscuit:[48,48,48,.64,.92,720]
+};
+type Kind='books'|'case'|'tape'|'eraser'|keyof typeof goods;
 export function prop(kind:Kind,x:number,y:number,angle=0,count=3){
- const [w,h,r,bounce]=kind==='books'?[94,69,8,.55]:kind==='case'?[131,53,19,.84]:
-  kind==='tape'?[57,57,57,.68]:[38,92,38,.76];
+ const [w,h,r,bounce,mass,drag]=kind==='books'?[94,69,8,.55,count*1.42,920]:
+  kind==='case'?[131,53,19,.84,3.4,820]:kind==='tape'?[57,57,57,.68,1.75,590]:
+  kind==='eraser'?[38,92,38,.76,2.3,1230]:goods[kind];
  const c=Math.cos(angle),s=Math.sin(angle);
- const mass=kind==='books'?count*1.42:kind==='case'?3.4:kind==='eraser'?2.3:1.75;
- return {kind,x,y,w,h,r,bounce,count,c,s,mass,angle,vx:0,vy:0,omega:0,fall:0,
+ return {kind,x,y,w,h,r,bounce,drag,count,c,s,mass,angle,vx:0,vy:0,omega:0,fall:0,
   family:0,tier:0,z:0,tint:0,support:0,settling:false,
   ex:Math.abs(c)*(w-r)+Math.abs(s)*(h-r)+r,ey:Math.abs(s)*(w-r)+Math.abs(c)*(h-r)+r};
 }
@@ -159,7 +180,7 @@ export function obstacles(b:Body,hit:Contact,layout:Prop[],heavy:Body|null=null)
  const length=layout.length;
  for(let i=0;i<length;i++){
   const p=layout[i];
-  if(p.fall)continue;
+  if(p.fall||p.kind==='puddle')continue;
   const dx=b.x-p.x,dy=b.y-p.y;
   if(dx*dx+dy*dy>(p.w+p.h+R)**2)continue;
   const x=dx*p.c+dy*p.s,y=dy*p.c-dx*p.s;
@@ -186,7 +207,11 @@ export function obstacles(b:Body,hit:Contact,layout:Prop[],heavy:Body|null=null)
   const tangent=(b.vy-p.vy)*nx-(b.vx-p.vx)*ny;
   const spin=Math.max(-impulse,Math.min(impulse,tangent));
   b.spin+=.10*spin/R;
-  if(p.kind==='tape')p.omega+=.24*spin/p.r;
+  if(p.kind==='top'){
+   // Transfer a bounded tangential impulse from the spinning rim.
+   const kick=Math.min(330,impulse*.36);
+   b.vx-=ny*kick;b.vy+=nx*kick;
+  }else if(p.w===p.r&&p.h===p.r)p.omega+=.24*spin/p.r;
   if(p.kind==='books'&&p.count>1&&impulse>940+120*(p.count-2))
    scatter(p,layout,nx,ny,impulse);
   hit(b,null,speed,b.x-R*nx,b.y-R*ny,p.kind);
@@ -201,8 +226,7 @@ export function slide(layout:Prop[]){
   if(!p.fall&&(p.y< -442||p.y>480||Math.abs(p.x)>600+.036*(p.y+442)))p.fall=tick;
   const v=Math.hypot(p.vx,p.vy);
   if(v){
-   const drag=p.kind==='tape'?590:p.kind==='eraser'?1230:p.kind==='books'?920:820;
-   const f=Math.max(0,1-tick*(1.36+drag/v));
+   const f=Math.max(0,1-tick*(1.36+p.drag/v));
    p.vx*=f;p.vy*=f;
   }
   if(p.omega){
@@ -218,6 +242,7 @@ function extent(p:Prop,x:number,y:number){
 }
 // Separating axes of the two rectangular cores, plus the shortest corner axis.
 function pair(a:Prop,b:Prop){
+ if(a.kind==='puddle'||b.kind==='puddle')return false;
  const dx=b.x-a.x,dy=b.y-a.y;
  if(dx*dx+dy*dy>(a.w+a.h+b.w+b.h)**2)return false;
  let depth=Infinity,nx=0,ny=0;
@@ -230,10 +255,10 @@ function pair(a:Prop,b:Prop){
  if(!axis(a.c,a.s)||!axis(-a.s,a.c)||!axis(b.c,b.s)||!axis(-b.s,b.c))return false;
  // Project the nearest pair of core corners for rounded ends and circular tape.
  let best=Infinity,cx=0,cy=0;
- for(let i=0;i<(a.kind==='tape'?1:4);i++){
+ for(let i=0;i<(a.w===a.r&&a.h===a.r?1:4);i++){
   const u=(i&1?1:-1)*(a.w-a.r),v=(i&2?1:-1)*(a.h-a.r);
   const x=dx-u*a.c+v*a.s,y=dy-u*a.s-v*a.c;
-  for(let j=0;j<(b.kind==='tape'?1:4);j++){
+  for(let j=0;j<(b.w===b.r&&b.h===b.r?1:4);j++){
    const h=(j&1?1:-1)*(b.w-b.r),k=(j&2?1:-1)*(b.h-b.r);
    const rx=x+h*b.c-k*b.s,ry=y+h*b.s+k*b.c,d=rx*rx+ry*ry;
    if(d<best){best=d;cx=rx;cy=ry}
@@ -293,12 +318,47 @@ export function crowded(a:Point,b:Point){
  const dx=a.x*db-b.x*da,dy=(.6*a.y-.8*R)*db-(.6*b.y-.8*R)*da;
  return Math.hypot(dx,dy)<(R+5)*(da+db);
 }
-export function opening(previous:Prop[]=[],random=Math.random){
+// One item per neighbourhood. The compact layout leaves three clear ball columns.
+const inventory={
+ shop:['soda','chips','milk','chocolate','biscuit','candy','cap','cap','cap'],
+ court:['puddle','puddle','baton','cone','cone','tennis','tennis'],
+ yard:['top','melon','cup','fan','melon','cup']
+} as const;
+function themedLayout(venue:Exclude<Venue,'classroom'>,random:()=>number,compact=false){
+ const pockets=venue==='shop'?[[-245,0],[222,0],[-170,-248],[-170,248],[170,-248],[170,248],[-490,0],[0,0],[490,0]]:
+  venue==='court'?[[-330,0],[330,0],[0,0],[-170,-248],[170,248],[-170,248],[170,-248]]:
+  [[0,0],[-320,0],[320,0],[-170,255],[170,-248],[-170,-248]];
+ const layout:Prop[]=[];
+ const cells=Array.from({length:9},(_,i)=>[(i%3-1)*338,(Math.floor(i/3)-1)*236]);
+ const kinds=inventory[venue];
+ let caps=0;
+ for(let i=0;i<kinds.length;i++){
+  const kind=kinds[i];
+  let item:Prop|undefined;
+  if(compact){
+   const [x,y]=pockets[i];
+   item=prop(kind,x,y,0,1);
+  }else{
+   const [cx,cy]=cells.splice(kind==='top'?4:Math.floor(random()*cells.length),1)[0];
+   if(kind==='top')item=prop(kind,0,0,0,1);
+   else for(let trial=0;trial<48;trial++){
+    const q=prop(kind,cx+(random()-.5)*206,cy+(random()-.5)*138,(random()-.5)*1.35,1);
+    if(valid(q,layout,[])){item=q;break}
+   }
+   if(!item)return null;
+  }
+  if(kind==='cap')item.tint=[0x1479ce,0xff9718,0xdb2856][caps++];
+  layout.push(item);
+ }
+ return layout;
+}
+export function opening(previous:Prop[]=[],random=Math.random,venue:Venue='classroom'){
  const count=minTeam+Math.floor(random()*(maxTeam-minTeam+1));
  // Leave extra depth between rows because the camera foreshortens the desk.
  for(let pass=0;pass<8;pass++){
-  const layout=arrange([],previous,random);
-  if(!['books','case','tape'].every(kind=>layout.some(p=>p.kind===kind)))continue;
+  const layout=venue!=='classroom'?themedLayout(venue,random):arrange([],previous,random);
+  if(!layout)continue;
+  if(venue==='classroom'&&!['books','case','tape'].every(kind=>layout.some(p=>p.kind===kind)))continue;
   const teams=[1,-1].map(sign=>{
    const spots:Point[]=[];
    for(let trial=0;trial<400&&spots.length<count;trial++){
@@ -314,7 +374,7 @@ export function opening(previous:Prop[]=[],random=Math.random){
   if(teams.every(team=>team.length===count))return {layout,teams};
  }
  // Bounded fallback for repeatedly crowded layouts, with two clear rows per team.
- const layout=[prop('eraser',-563,0),prop('eraser',563,0),prop('books',-310,0),
+ const layout=venue!=='classroom'?themedLayout(venue,random,true):[prop('eraser',-563,0),prop('eraser',563,0),prop('books',-310,0),
   prop('case',42,0),prop('tape',370,0)];
  const teams=[1,-1].map(sign=>Array.from({length:count},(_,i)=>({
   x:(i%3-1)*340+(random()-.5)*56,y:sign*((i<3?172:360)+random()*4)

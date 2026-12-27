@@ -1,6 +1,12 @@
 import {sys, AudioClip, AudioSource, Node, resources} from 'cc';
+import {Venue} from './Dynamics';
 import {Skill} from './Match';
 
+const impactSounds:Record<string,string>={
+ books:'drop',chips:'drop',milk:'drop',cap:'tick',biscuit:'tick',candy:'tick',
+ top:'clack',baton:'clack',cup:'clack',melon:'drop',fan:'drop',cone:'rubber',tennis:'rubber',
+ case:'clack',soda:'clack',chocolate:'clack'
+};
 const clamp=(x:number)=>Math.max(0,Math.min(1,x));
 
 export class Sound {
@@ -68,16 +74,26 @@ export class Sound {
  private lastCheer=-10;
  private lastDrop=-10;
 
- load(parent:Node){
-  resources.load('after-school',AudioClip,(err,clip)=>{
-   if(err){console.warn('Music load failed',err);return}
-   if(!parent.isValid)return;
-   const n=new Node('After school');n.parent=parent;
-   const src=n.addComponent(AudioSource);
-   src.playOnAwake=false;src.loop=true;src.volume=0;src.clip=clip;
-   this.music=src;
+ private parent:Node;
+ private venue:Venue;
+ select(venue:Venue){
+  if(this.venue===venue)return;
+  this.venue=venue;
+  this.music.stop();this.music.clip=null;this.started=false;
+  const track={classroom:'after-school',shop:'corner-shop',court:'rain-court',yard:'summer-yard'}[venue];
+  resources.load(track,AudioClip,(err,clip)=>{
+   if(!this.parent.isValid||venue!==this.venue)return;
+   if(err){console.warn('Music load failed',err);this.venue=null;return}
+   this.music.volume=0;this.music.clip=clip;
    if(this.requested)this.startMusic();
   });
+ }
+ load(parent:Node){
+  this.parent=parent;
+  const n=new Node('Venue music');n.parent=parent;
+  this.music=n.addComponent(AudioSource);
+  this.music.playOnAwake=false;this.music.loop=true;this.music.volume=0;
+  this.select('classroom');
   resources.loadDir('sfx',AudioClip,(err,clips)=>{
    if(err){console.warn('Sound load failed',err);return}
    if(!parent.isValid)return;
@@ -92,7 +108,7 @@ export class Sound {
  // First gesture unlocks playback. Replays leave the current phrase intact.
  startMusic(){
   this.requested=true;
-  if(this.started||!this.music)return;
+  if(this.started||!this.music?.clip)return;
   this.started=true;this.music.play();
  }
  private mix(t:number,velocity:number){
@@ -142,7 +158,7 @@ export class Sound {
  update(t:number,velocity:number){
   const v=this.pending;this.pending=0;
   if(v>=35&&(t-this.lastHit>.052||v>this.previous*1.55)){
-   const key=this.surface==='books'?'drop':this.surface==='case'?'clack':this.surface?'rubber':v<340?'tick':v<1050?'clack':'smash';
+   const key=this.surface?(impactSounds[this.surface]||'rubber'):v<340?'tick':v<1050?'clack':'smash';
    this.play(key,(.12+.74*Math.sqrt(clamp(v/2200)))*(this.surface?.76:1));
    this.duckUntil=Math.max(this.duckUntil,t+.26);
    this.previous=v;this.lastHit=t;

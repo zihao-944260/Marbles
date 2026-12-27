@@ -57,6 +57,12 @@ export class Glass {
   this.mat.setProperty('mainTexture',room);
   this.mat.setProperty('classroom',room);
  }
+ setEnvironment(room:Texture2D){
+  if(this.room===room)return;
+  this.room=room;
+  this.mat.setProperty('mainTexture',room);
+  for(const mat of [this.mat,this.shell,this.interior])mat?.setProperty('classroom',room);
+ }
  setDesign(id:string){
   const index=designs[id]??0;
   if(index===this.params.x)return;

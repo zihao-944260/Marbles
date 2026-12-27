@@ -3,7 +3,9 @@ import {Progression,marbles,upgrades} from './Progression';
 import {coverPop,entranceDuration} from './Acting';
 import {utilityX,utilityTile,statsTile,skillY} from './ComicControls';
 import {modelSkins} from './GlassModels';
-import {R} from './Dynamics';
+import {R,Venue,venues} from './Dynamics';
+const venueNames=['放学后的教室','小卖部门口','雨后的操场','奶奶家的院子'];
+const venueX=(i:number)=>836+(i-1.5)*200;
 import {Glass,CoreMeshes} from './Glass';
 import {Camera,Mesh,MeshRenderer,EffectAsset,Sprite,SpriteFrame,Texture2D,Node,Label,Color,Graphics,UITransform,Layers} from 'cc';
 import {Sound} from './Sound';
@@ -24,6 +26,7 @@ export type GameButton='reset'|'again'|'fire'|'steel';
 type Button=string;
 export class Menu {
  home=true;
+ venue:Venue='classroom';
  modal: ''|'collection'|'upgrades'|'stats'='';
  showUpgrades(){this.modal='upgrades';this.draw()}
  homeTime=0;
@@ -55,7 +58,7 @@ export class Menu {
  private pending=false;
  private originX=0;private originY=0;private scale=1;private offset=0;
  private width=1672;private height=941;
- constructor(parent:Node,private sound:Sound,private change:(home:boolean)=>void,private gameHit:(x:number,y:number)=>GameButton,private gameClick:(key:GameButton)=>void,private progress:Progression,private glassEffect:EffectAsset,private room:Texture2D,private cores:CoreMeshes,private sphere:Mesh){
+ constructor(parent:Node,private sound:Sound,private change:(home:boolean)=>void,private gameHit:(x:number,y:number)=>GameButton,private gameClick:(key:GameButton)=>void,private progress:Progression,private glassEffect:EffectAsset,private room:Texture2D,private cores:CoreMeshes,private sphere:Mesh,private switchVenue:(venue:Venue)=>void){
   this.sheet.texture=room;this.sheet.packable=false;
   const n=new Node('Classroom menus');n.layer=Layers.Enum.UI_2D;n.parent=parent;
   n.addComponent(UITransform);this.canvas=n.addComponent(Graphics);
@@ -213,14 +216,15 @@ export class Menu {
    const k=coverPop(t-(x<center?.4:.8));
    if(k>0){this.star(x,y,30*k,ink);this.star(x,y,21*k,gold)}
   }
-  this.originX=center;this.originY=391;this.scale=coverPop(t-.35);
-  if(this.scale>0){
-   this.poly([649,394,835,369,1030,386,835,428],ink);
-   this.poly([661,394,820,383,799,410],cyan);
-   this.poly([1016,387,849,412,862,381],ruby);
-  }
-  this.text('VS',center,391,65,cream,8,6,ink,true);
-  this.scale=1;
+  venues.forEach((venue,i)=>{
+   const x=venueX(i),selected=this.venue===venue;
+   this.transform(venue,x,405,()=>{
+    this.box(x,409,199,78,15,ink);
+    this.box(x,403,188,65,11,selected?gold:cream);
+    this.box(x,403,180,57,8,selected?gold:ink);
+    this.text(venueNames[i],x,402,27,selected?ink:cream);
+   });
+  });
   this.transform('start',center,545,()=>{
    this.button(center,545,450,125,gold);
    this.poly([661,526,691,552,658,583,684,581,717,550,687,524],ink);
@@ -522,6 +526,7 @@ export class Menu {
    return null;
   }
   if(this.home){
+   if(near(y,405,45))return venues.find((_,i)=>near(x,venueX(i),99))||null;
    if(near(x,center,238)&&near(y,545,77))return 'start';
    if(near(y,739,56)){if(near(x,505,145))return 'quick';if(near(x,836,145))return 'collection';if(near(x,1167,145))return 'settings'}
    return null;
@@ -538,6 +543,8 @@ export class Menu {
   if(key.startsWith('upgrade')){if(this.progress.choose(Number(key.slice(7)))){this.modal='';this.gameClick('again')}return}
 
   switch(key){
+   case 'shop':case 'classroom':case 'court':case 'yard':
+    this.venue=key;this.switchVenue(key);this.sound.select(key);break;
    case 'start':this.progress.start();this.setHome(false);break;
    case 'quick':this.progress.leave();this.setHome(false);break;
    case 'collection':this.modal='collection';break;

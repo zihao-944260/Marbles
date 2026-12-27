@@ -40,8 +40,8 @@ export class Events {
  private remaining:Incident[]=[];
  private budget=0;
  private due=0;
- reset(){
-  this.remaining=[0,1,2,3,4,5];
+ reset(outside=false){
+  this.remaining=outside?[Incident.Bump,Incident.Loan,Incident.Sweat]:[0,1,2,3,4,5];
   this.budget=1+Math.floor(Math.random()*3);
   this.due=2+Math.floor(Math.random()*3);
  }
@@ -52,6 +52,7 @@ export class Events {
    if(id===Incident.Sweep)return props.some(p=>!p.fall);
    return true;
   });
+  if(!options.length)return null;
   // 好人缘: weight the loan event more heavily, once per level.
   const pool=[...options];
   const loan=options.indexOf(Incident.Loan);
@@ -66,11 +67,11 @@ export class Events {
 export function bump(balls:Piece[],props:Prop[]){
  const direction=Math.random()*Math.PI*2;
  for(const b of [...balls,...props]){
-  if(b.fall)continue;
+  if(b.fall||("mass" in b&&!Number.isFinite(b.mass)))continue;
   const angle=direction+(Math.random()-.5)*2.5,v=220+Math.random()*240;
   b.vx=v*Math.cos(angle);b.vy=v*Math.sin(angle);
  }
- for(const p of props)if(!p.fall)p.omega=(Math.random()-.5)*4;
+ for(const p of props)if(!p.fall&&Number.isFinite(p.mass))p.omega=(Math.random()-.5)*4;
  return Math.cos(direction)>0?-1:1;
 }
 

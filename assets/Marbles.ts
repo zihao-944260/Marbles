@@ -21,7 +21,7 @@ import { _decorator, Component, Quat, Node, Camera, Rect, MeshRenderer, Material
  Texture2D, primitives, utils, Vec3, Vec4, Layers, view, ResolutionPolicy, Graphics, Color, UITransform, Label, input, Input, EventTouch, sys } from 'cc';
 declare const wx: {getMenuButtonBoundingClientRect?:()=>{left:number},getWindowInfo?:()=>{windowWidth:number}};
 import {Acting,Motion,Pose,duelDuration,duelBeat,sweepTime,challenger,flyIn,faceOffDuration} from './Acting';
-import {Body,advance,resolve,opening,maxTeam,deskDepth,slide,movingProps,bookColor,Prop,R,tick,speed} from './Dynamics';
+import {Body,advance,clearance,resolve,opening,maxTeam,deskDepth,slide,movingProps,bookColor,Prop,R,tick,speed} from './Dynamics';
 const {ccclass}=_decorator;
 const W=1672,H=941,F=1310,D=deskDepth,mid=W/2,cy=H/2;
 // Project the painted desk onto an inclined plane. Units along its length and width are equal.
@@ -123,7 +123,7 @@ export class Marbles extends Component{
   this.fitScreen();
   resources.load(['Inked','Glass'],EffectAsset,(err,effects)=>{if(err)throw err;this.ink=effects[0];
    resources.load('atlas/texture',Texture2D,(err,atlas)=>{if(err)throw err;this.atlas=atlas;
-    resources.load('room/texture',Texture2D,(err,room)=>{if(err)throw err;resources.load(['actors/texture','back/texture','fans/texture','teacher/texture','incidents/texture','throws/texture'],Texture2D,(error,textures)=>{
+    resources.load('room/texture',Texture2D,(err,room)=>{if(err)throw err;resources.load(['actors/texture','back/texture','fans/texture','teacher/texture','incidents/texture','throws/texture','shop/texture','court/texture','yard/texture'],Texture2D,(error,textures)=>{
      if(error)throw error;this.init(room,textures,effects[1])
     })})})})
  }
@@ -203,8 +203,9 @@ export class Marbles extends Component{
   this.actors=[blue,red,badgeB,badgeR];
   this.audience=lenders.map(({x,y,size},i)=>this.cel('Classmate '+i,fans,4,i,4,x,y,size,2400+i*45));
   // Near desk edge covers the audience waistlines as they lean over it.
-  const lip=[220,325,288,319,341,294,416,295,421,283,724,283,724,448,220,448];
-  this.mesh('Spectator desk lip',wood,lip.reduce((v,a,i)=>{if(!(i%2))v.push((a-mid)*2060/F,(cy-lip[i+1])*2060/F,-2060);return v},[] as number[]),lip.map((v,i)=>v/(i%2?H:W)),cut(lip));
+  const deskLip=[220,325,288,319,341,294,416,295,421,283,724,283,724,448,220,448];
+  const freezerLip=[145,267,329,267,330,319,379,348,420,283,724,283,724,448,145,448];
+  const lips=[deskLip,freezerLip].map(lip=>this.mesh('Spectator desk lip',wood,lip.reduce((v,a,i)=>{if(!(i%2))v.push((a-mid)*2060/F,(cy-lip[i+1])*2060/F,-2060);return v},[] as number[]),lip.map((v,i)=>v/(i%2?H:W)),cut(lip)));
   const hudStart=this.node.children.length;
   this.burst=this.label(0,0,69);this.burst.color=new Color(255,228,87);this.burst.node.angle=12;
   let overlay=new Node('Aim and sparks');overlay.layer=Layers.Enum.UI_2D;overlay.parent=this.node;overlay.addComponent(UITransform);this.g=overlay.addComponent(Graphics);
@@ -262,11 +263,26 @@ export class Marbles extends Component{
   const show=(home:boolean)=>{
    for(const n of this.portraits)n.active=home;
    for(const n of field)n.active=!home;
+   lips[0].active=!home&&this.menu.venue==='classroom';
+   lips[1].active=!home&&this.menu.venue==='shop';
    for(const n of hud)n.active=!home;
    if(home)this.progress.leave();
    this.reset(home);
   };
-  this.menu=new Menu(this.node,this.sound,show,(x,y)=>this.gameHit(x,y),key=>this.gameClick(key),this.progress,glassEffect,room,this.cores,sphere);
+  this.menu=new Menu(this.node,this.sound,show,(x,y)=>this.gameHit(x,y),key=>this.gameClick(key),this.progress,glassEffect,room,this.cores,sphere,venue=>{
+   const environment={classroom:room,shop:textures[6],court:textures[7],yard:textures[8]}[venue];
+   // Painted left/right endpoints of the back and front rims (2043 x 770).
+   const rims=venue==='court'?new Vec4(677,1356,425,1608):
+    venue==='yard'?new Vec4(648,1344,419,1579):new Vec4();
+   const vertical=venue==='court'?new Vec4(233,640,0,0):
+    venue==='yard'?new Vec4(247,636,0,0):new Vec4(0,0,venue==='shop'?11:0,0);
+   for(const mat of [wood,this.scenery]){
+    mat.setProperty('mainTexture',environment);
+    mat.setProperty('rims',rims);
+    mat.setProperty('registration',vertical);
+   }
+   for(const b of this.pool)b.glass.setEnvironment(environment);
+  });
   this.teacher=new Teacher(this.node,textures[3],textures[4]);
   show(true);this.cover();this.ready=true;
   input.on(Input.EventType.TOUCH_START,this.press,this);input.on(Input.EventType.TOUCH_MOVE,this.move,this);
@@ -281,13 +297,13 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   const previous=this.match.layout;
   this.sweepAge=0;this.swish.node.active=this.loanWord.node.active=this.wipeWord.node.active=false;
   this.sound.reset();this.bumpTime=-10;this.shiftDesk(0);this.bang.node.active=false;
-  this.teacher.reset();this.events.reset();this.disturbance=false;this.noticeTime=-10;this.notice=null;this.borrowed=null;
+  this.teacher.reset();this.events.reset(this.menu.venue!=='classroom');this.disturbance=false;this.noticeTime=-10;this.notice=null;this.borrowed=null;
   for(const puff of this.chalk)puff.node.active=false;
   this.cast=null;this.skill=0;this.fired=this.impactTime=-10;
   this.acting=new Acting();this.remainder=0;this.moving=false;
   this.touch=-1;this.heavy=null;this.magnetSaves=0;this.events.friendly=this.progress.active?this.progress.friendly:0;this.duel=home?null:toss();
   this.match=new Match(this.duel?.first,this.progress.active?{...this.progress.levels}:{},this.progress.active?(this.progress.special?.018:Math.max(.025,.12-this.progress.wins*.008)):.078);this.ai=null;this.aimTime=-1;this.turnTime=this.t;this.hit=-1;this.power=0;this.picked=null;
-  const start=home?null:opening(previous);
+  const start=home?null:opening(previous,Math.random,this.menu.venue);
   this.match.layout=start?start.layout:previous;
   this.balls=[];
   this.pool.forEach((b,i)=>{
@@ -314,22 +330,25 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
  }
  // Each book has its own transform from the beginning. Splitting the stack
  // changes its owner without rebuilding geometry during a shot.
+ private spinningTop:Node=null;
  private drawSupplies(){
+  this.spinningTop=null;
   let index=0;
   for(let i=0;i<this.match.layout.length;i++){
    const p=this.match.layout[i];
    if(p.fall>=.34)continue;
    const count=p.kind==='books'?p.count:1;
-   Quat.fromAxisAngle(this.delta,this.normal,p.angle);
+   Quat.fromAxisAngle(this.delta,this.normal,p.kind==='top'?this.t*5:p.angle);
    const k=1-p.fall*1.8;
    for(let j=-1;j<count;j++){
     const shadow=j<0;
-    if(shadow&&p.fall)continue;
-    const tint=shadow?0:p.kind==='books'?p.tint||bookColor(count,j):p.kind==='eraser'?(i?0xd24438:0x524e95):0;
+    if(shadow&&(p.fall||p.kind==='puddle'))continue;
+    const tint=shadow?0:p.kind==='books'?p.tint||bookColor(count,j):p.kind==='cap'?p.tint:p.kind==='eraser'?(i?0xd24438:0x524e95):0;
     const model=this.supplyModel(index++,p,shadow,tint);
+    if(!shadow&&p.kind==='top')this.spinningTop=model.node;
     const pos=world(p.x,p.y,shadow?0:p.z+j*27);
     pos.y-=p.fall*p.fall*3100;
-    model.node.setPosition(pos);model.node.setRotation(this.delta);model.node.setScale(k,k,k);
+    model.node.setPosition(pos);model.node.setRotation(shadow&&p.w===p.r&&p.h===p.r&&p.kind!=='tape'?Quat.IDENTITY:this.delta);model.node.setScale(k,k,k);
    }
   }
   for(;index<this.supplies.length;index++)this.supplies[index].node.active=false;
@@ -656,6 +675,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
  }
  private loanPoint(b:Ball,t:number){
   const h=hand(t,this.sender),d=2050;
+  h.x+=this.spectatorOffset(this.sender);
   const start=new Vec3((h.x-mid)*d/F,(cy-h.y)*d/F,-d);
   const {travel,lift}=loanFlight(t,b.red);
   const p=Vec3.lerp(new Vec3(),start,world(b.x,b.y,R),travel);
@@ -679,6 +699,18 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   const ring=(x:number,y:number,r:number,c:Color,w=4)=>{g.strokeColor=c;g.lineWidth=w;g.circle(x-mid,cy-y,r);g.stroke()};
   const dot=(x:number,y:number,r:number,c:Color)=>{g.fillColor=c;g.circle(x-mid,cy-y,r);g.fill()};
   const white=new Color(255,252,218),gold=new Color(255,216,45),black=new Color(31,19,22);
+  if(this.menu.venue==='court'&&this.moving){
+   for(const b of this.balls){
+    const v=speed(b);
+    if(b.fall||v<120||!this.match.layout.some(p=>p.kind==='puddle'&&clearance(p,b)<0))continue;
+    for(let i=0;i<8;i++){
+     const u=(this.t*4+i*.367)%1,side=(i%2?1:-1)*(29+u*45);
+     const x=b.x-(b.vx*u*86+b.vy*side)/v,y=b.y+(b.vx*side-b.vy*u*86)/v;
+     const q=screen(world(x,y,6+Math.sin(u*Math.PI)*51));
+     dot(q.x,q.y,(6-3*u)*q.k,new Color(190,246,255,245*(1-u)));
+    }
+   }
+  }
   const {side,result,patrolling:patrol}=this.match;
   this.counts.forEach((l,i)=>{
    const n=this.balls.filter(b=>b.red===i&&!b.fall).length;
@@ -819,6 +851,11 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    for(let i=0;i<5;i++)dot(x+Math.cos(i*2)*(65+age*135),y+Math.sin(i*2)*(58+age*125),6*s,white)
   }
  }
+ // Keep the left spectator behind the freezer, including the loan release point.
+ private spectatorOffset(i:number){
+  if(this.menu.venue==='shop'&&i===0)return -64;
+  return this.menu.venue==='yard'||this.menu.venue==='court'?110-i*17:0;
+ }
  private cover(){
   const t=this.menu.homeTime;
   this.coverActors.forEach((draw,i)=>draw(challenger(i,t,this.extra)));
@@ -877,7 +914,9 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
  }
  private playFlyIn(){
   const shot=flyIn(Math.min(1,this.duelTime/sweepTime)*faceOffDuration,this.focusX);
-  this.lens.node.setPosition(shot.x,shot.y,shot.z);
+  // Pan and zoom about the original eye so the painted ground and the 3D rim stay registered.
+  if(this.menu.venue==='court'||this.menu.venue==='yard')this.lens.node.setPosition(0,0,0);
+  else this.lens.node.setPosition(shot.x,shot.y,shot.z);
   this.lens.node.setRotationFromEuler(shot.pitch,shot.yaw,shot.roll);
   this.lens.fov=360/Math.PI*Math.atan(this.height*.5/(F*shot.zoom));
  }
@@ -915,6 +954,10 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   this.remainder+=dt;
   while(this.remainder>=tick){if(this.moving||this.match.wind)this.step();this.remainder-=tick}
   if(inFlight)this.drawSupplies();
+  else if(this.spinningTop){
+   Quat.fromAxisAngle(this.delta,this.normal,this.t*5);
+   this.spinningTop.setRotation(this.delta);
+  }
   if(inFlight&&!this.moving){
    const patrol=this.match.patrolling;
    const shot=!this.disturbance;
@@ -986,7 +1029,10 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    else this.actors[side]({...motion,y:motion.y+(this.height-H)/2});
    this.actors[side+2]({pose:motion.pose,x:side?-this.redShift:0,y:motion.y*.06,angle:motion.angle*.25});
   }
-  this.audience.forEach((draw,i)=>draw(this.borrowed?lendPose(this.t-this.noticeTime,i,this.sender):this.acting.fan(i,this.t)));
+  this.audience.forEach((draw,i)=>{
+   const pose=this.borrowed?lendPose(this.t-this.noticeTime,i,this.sender):this.acting.fan(i,this.t);
+   draw({...pose,x:pose.x+this.spectatorOffset(i)});
+  });
   if(this.duelTime>=0){
    const prev=duelBeat(this.duelTime);
    this.duelTime+=dt;
