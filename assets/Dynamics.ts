@@ -60,7 +60,7 @@ export function rubber(b:Body,hit:Contact){
  b.spin+=.12*(b.vy*u-b.vx*w)/R;
  hit(b,null,v,b.x-u*R,b.y-w*R);
 }
-export function collide(a:Body,b:Body,heavy:Body|null,hit:Contact){
+export function collide(a:Body,b:Body,heavy:Body|null,hit:Contact,defense=0){
  let x=b.x-a.x,y=b.y-a.y;
  const d=Math.hypot(x,y);
  if(d>=2*R)return;
@@ -75,8 +75,11 @@ export function collide(a:Body,b:Body,heavy:Body|null,hit:Contact){
  const slip=(a.vy-b.vy)*x-(a.vx-b.vx)*y+R*(a.spin+b.spin);
  const tangent=Math.max(-.055*impulse,Math.min(.055*impulse,slip/(3.5*(m+n))));
  const ix=x*impulse-y*tangent,iy=y*impulse+x*tangent;
- a.vx-=ix*n;a.vy-=iy*n;b.vx+=ix*m;b.vy+=iy*m;
- a.spin-=2.5*tangent*n/R;b.spin-=2.5*tangent*m/R;
+ // 铁壁防守: own (blue, red===0) marbles absorb a reduced share of the impact.
+ const da=defense&&((a as Body & {red?:number}).red??1)===0?1-defense:1;
+ const db=defense&&((b as Body & {red?:number}).red??1)===0?1-defense:1;
+ a.vx-=ix*n*da;a.vy-=iy*n*da;b.vx+=ix*m*db;b.vy+=iy*m*db;
+ a.spin-=2.5*tangent*n/R*da;b.spin-=2.5*tangent*m/R*db;
  hit(va>=-vb?b:a,va>=-vb?a:b,v,(a.x+b.x)/2,(a.y+b.y)/2);
 }
 
@@ -255,7 +258,7 @@ function pair(a:Prop,b:Prop){
  return true;
 }
 
-export function resolve(balls:Body[],layout:Prop[],heavy:Body|null,hit:Contact){
+export function resolve(balls:Body[],layout:Prop[],heavy:Body|null,hit:Contact,defense=0){
  for(let pass=0;pass<24;pass++){
   let moved=false;
   for(let i=0;i<layout.length;i++){
@@ -271,7 +274,7 @@ export function resolve(balls:Body[],layout:Prop[],heavy:Body|null,hit:Contact){
     const b=balls[j];if(b.fall)continue;
     const dx=a.x-b.x,dy=a.y-b.y;
     if(dx*dx+dy*dy>=(2*R-.001)**2)continue;
-    collide(a,b,heavy,hit);moved=true;
+    collide(a,b,heavy,hit,defense);moved=true;
    }
    if(obstacles(a,hit,layout,heavy))moved=true;
   }

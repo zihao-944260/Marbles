@@ -16,10 +16,47 @@ export function toss(random=Math.random){
  return {hands:[blue,red],first:(blue+1)%3===red?0:1};
 }
 
+export const rageFull=100;
+export function rageCost(skill:Skill,boosts:Record<string,number>={}){
+ const level=skill===Skill.Fire?boosts.fire:boosts.steel;
+ return rageFull-20*Math.min(2,level||0);
+}
+
+// Only impulses propagated from the launched marble count, never loose props or wind.
+class ShotRage {
+ private chain=new Set<Piece>();
+ private targets=new Set<Piece>();
+ private peak=0;
+ private bank=false;
+ constructor(private striker:Piece,private skill:Skill){this.chain.add(striker)}
+ impact(victim:Piece,source:Piece|null,speed:number){
+  if(speed<150)return;
+  if(!source){
+   if(victim===this.striker&&!this.targets.size)this.bank=true;
+   return;
+  }
+  if(!this.chain.has(source))return;
+  this.chain.add(victim);
+  if(victim.red===this.striker.red)return;
+  this.targets.add(victim);
+  this.peak=Math.max(this.peak,speed);
+ }
+ score(){
+  const gains=[0,0],side=this.striker.red;
+  if(!this.targets.size)return gains;
+  const impact=this.peak>=1300?30:this.peak>=650?20:10;
+  let drops=0;
+  this.targets.forEach(b=>{if(b.fall)drops++});
+  if(!this.skill)gains[side]=impact+(this.bank?15:0)+(this.targets.size>1?15:0)+20*drops;
+  gains[1-side]=20*drops;
+  return gains;
+ }
+}
+
 export class Match {
  layout:Prop[]=[];
  side:number;
- constructor(readonly first=0){this.side=first}
+ constructor(readonly first=0,readonly boosts:Record<string,number>={},readonly accuracy=.078){this.side=first}
  round=1;
  result:Result=null;
  private patrolRound=0;
@@ -35,19 +72,32 @@ export class Match {
  get patrolling(){return !this.result&&this.round===this.patrolRound}
  get limit(){return this.patrolling?.6:1}
  available(side:number,skill:Skill){
-  return !this.result&&(!skill||(!this.patrolling&&!this.cooldown(side,skill)));
+  return !this.result&&(!skill||(!this.patrolling&&this.rageReady(side,skill)));
  }
- private readyAt=[[1,1,1],[1,1,1]];
- cooldown(side:number,skill:Skill){
-  return Math.max(0,this.readyAt[side][skill]-this.round);
+ readonly rage=[0,0];
+ readonly lastGain=[0,0];
+ private charging:ShotRage|null=null;
+ needed(side:number,skill:Skill){
+  return Math.max(0,rageCost(skill,side?undefined:this.boosts)-this.rage[side]);
  }
- use(skill:Skill){
-  if(!this.available(this.side,skill))return false;
-  if(skill)this.readyAt[this.side][skill]=this.round+3;
+ rageReady(side:number,skill:Skill){return !this.needed(side,skill)}
+ use(skill:Skill,striker:Piece){
+  if(this.charging||striker.red!==this.side||!this.available(this.side,skill))return false;
+  if(skill)this.rage[this.side]=0;
+  this.charging=new ShotRage(striker,skill);
   return true;
+ }
+ impact(victim:Piece,source:Piece|null,speed:number){
+  this.charging?.impact(victim,source,speed);
  }
  settle(pieces:Piece[],shot=true){
   if(this.result)return;
+  const gains=shot&&this.charging?this.charging.score():[0,0];
+  this.charging=null;
+  for(let i=0;i<2;i++){
+   this.lastGain[i]=Math.min(gains[i],rageFull-this.rage[i]);
+   this.rage[i]+=this.lastGain[i];
+  }
   const blue=pieces.some(b=>!b.red&&!b.fall),red=pieces.some(b=>b.red&&!b.fall);
   if(!blue||!red){
    this.result=blue?'blue':red?'red':'draw';
@@ -125,7 +175,7 @@ export class Planner {
   });
   if(score>this.bestScore){
    this.bestScore=score;
-   this.best={...shot,angle:shot.angle+(Math.random()-.5)*.078};
+   this.best={...shot,angle:shot.angle+(Math.random()-.5)*this.match.accuracy};
   }
   return !this.candidates.length;
  }

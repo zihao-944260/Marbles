@@ -36,6 +36,7 @@ export function loanSpot(balls:Piece[],props:Prop[],random:(()=>number)|null=Mat
 }
 
 export class Events {
+ friendly=0;
  private remaining:Incident[]=[];
  private budget=0;
  private due=0;
@@ -51,7 +52,11 @@ export class Events {
    if(id===Incident.Sweep)return props.some(p=>!p.fall);
    return true;
   });
-  const id=options[Math.floor(Math.random()*options.length)];
+  // 好人缘: weight the loan event more heavily, once per level.
+  const pool=[...options];
+  const loan=options.indexOf(Incident.Loan);
+  if(loan>=0)for(let i=0;i<this.friendly;i++)pool.push(Incident.Loan);
+  const id=pool[Math.floor(Math.random()*pool.length)];
   this.remaining.splice(this.remaining.indexOf(id),1);
   this.budget--;this.due=round+3+Math.floor(Math.random()*2);
   return id;

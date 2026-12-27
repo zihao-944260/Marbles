@@ -4,7 +4,7 @@ import {names,Skill} from './Match';
 const ink=new Color(16,12,25),paper=new Color(255,250,226),gold=new Color(255,216,38);
 const blue=new Color(18,104,239),ruby=new Color(232,31,62),ice=new Color(92,236,255);
 const orange=new Color(255,103,18),steel=new Color(91,119,165),shadow=new Color(40,42,69);
-const dim=new Color(18,13,32,148),gray=new Color(194,193,206);
+const dim=new Color(18,13,32,148),gray=new Color(194,193,206),mint=new Color(64,214,150);
 export const skillX=[1425,1581],skillY=854;
 
 // Local coordinates let both sides share the same cut-paper silhouette.
@@ -74,6 +74,18 @@ export function utilityTile(g:Graphics,x:number,y:number,reset:boolean,k:number,
  tileCaption(cut,accent);
 }
 
+export function statsTile(g:Graphics,x:number,y:number,k:number,pressed:boolean){
+ const {cut,dot}=brush(g,x,y,k,k);
+ tileFrame(cut,dot,mint,pressed);
+ // Three ascending bars read as "stats / attributes".
+ for(const [x0,h] of [[-30,24],[-8,32],[14,40]] as [number,number][]){
+  const y0=40-h;
+  cut(ink,x0,y0,x0+12,y0,x0+12,40,x0,40);
+  cut(mint,x0+3,y0+3,x0+9,y0+3,x0+9,37,x0+3,37);
+ }
+ tileCaption(cut,mint);
+}
+
 type Brush=ReturnType<typeof brush>;
 function tileFrame(cut:Brush['cut'],dot:Brush['dot'],color:Color,selected:boolean){
  cut(ink,-76,-64,-56,55,-70,49,-40,73,75,64,54,-22,74,-19,44,-72);
@@ -87,7 +99,7 @@ function tileCaption(cut:Brush['cut'],accent:Color){
 }
 
 export function skillTile(g:Graphics,label:Label,x:number,y:number,skill:Skill,selected:boolean,
- disabled:boolean,patrol:boolean,turns:number,press:number,t:number){
+ disabled:boolean,patrol:boolean,missing:number,press:number,t:number){
  const fire=skill===Skill.Fire,accent=fire?orange:ice;
  const k=1-.12*press;
  y+=(selected?9+2*Math.sin(t*7):0)-6*press;
@@ -116,7 +128,7 @@ export function skillTile(g:Graphics,label:Label,x:number,y:number,skill:Skill,s
  }
  if(disabled)cut(dim,...frame);
  tileCaption(cut,selected?gold:accent);
- label.string=patrol?'禁用':turns?'冷却 '+turns:names[skill];
- label.color=patrol?new Color(255,114,100):turns||selected?gold:disabled?gray:paper;
+ label.string=patrol?'禁用':missing?'差 '+missing:names[skill];
+ label.color=patrol?new Color(255,114,100):missing||selected?gold:disabled?gray:paper;
  label.node.setPosition(x-5,y-40*k);label.node.setScale(k,k,1);label.node.angle=3;
 }

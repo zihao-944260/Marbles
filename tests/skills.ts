@@ -12,22 +12,16 @@ function plan(distance:number,m:Match){
  return ai.best.skill;
 }
 const match=new Match(),table=layout(650);
-check(match.use(Skill.Fire)&&!match.use(Skill.Fire),'no duplicate fire');
+check(!match.use(Skill.Fire,table[0])&&plan(850,match)===Skill.Normal,'empty rage');
+match.rage.fill(100);
+check(match.use(Skill.Fire,table[0])&&!match.use(Skill.Steel,table[0]),'shared meter');
 match.settle(table);
 check(plan(850,match)===Skill.Fire,'long fire');
 check(plan(140,match)===Skill.Steel,'near steel');
 check(plan(300,match)===Skill.Normal,'conserve skill');
-check(match.use(Skill.Fire),'separate inventory');
-check(plan(850,match)!==Skill.Fire,'AI respects cooldown');
-for(const remaining of [2,1,0]){
- for(const side of [0,1]){
-  match.settle(table);
-  check(match.side===side&&match.cooldown(side,Skill.Fire)===remaining,'cooldown duration');
-  check(match.use(Skill.Fire)===(remaining===0),'release after two blocked turns');
-  check(match.cooldown(side,Skill.Steel)===0,'independent skills');
- }
-}
-check(new Match().cooldown(0,Skill.Fire)===0,'replay');
+check(match.use(Skill.Fire,table[1]),'separate inventories');
+check(plan(850,match)===Skill.Normal,'AI respects rage');
+check(new Match().rage[0]===0,'replay');
 for(const skill of [Skill.Fire,Skill.Steel]){
  const actor=new Acting();
  actor.target(1,200,0,100,1,skill);

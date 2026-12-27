@@ -3,12 +3,12 @@ import {Acting,Fan,Pose} from '../assets/Acting';
 function check(ok:boolean,msg:string){if(!ok)throw Error(msg)}
 const table=[0,1].map(red=>({red,x:100-red*200,y:0,vx:0,vy:0,fall:0,spin:0,rollX:0,rollY:0}));
 const m=new Match();
-m.use(Skill.Fire);m.settle(table);m.settle(table);
+m.rage.fill(100);
 m.beginPatrol();
 for(const side of [0,1]){
  check(m.patrolling&&m.side===side&&m.limit===.6,'both turns restricted');
- check(!m.use(Skill.Fire)&&!m.use(Skill.Steel)&&m.use(Skill.Normal),'skills blocked');
- check(m.cooldown(side,Skill.Steel)===0,'no skill consumed');
+ check(!m.use(Skill.Fire,table[side])&&!m.use(Skill.Steel,table[side])&&m.use(Skill.Normal,table[side]),'skills blocked');
+ check(m.rage[side]===100,'no skill consumed');
  if(side){
   const plan=new Planner(table,m);
   while(!plan.evaluate()){}
@@ -16,7 +16,7 @@ for(const side of [0,1]){
  }
  m.settle(table);
 }
-check(!m.patrolling&&m.limit===1&&m.use(Skill.Steel)&&m.cooldown(0,Skill.Fire)===1,'normal play and cooldown');
+check(!m.patrolling&&m.limit===1&&m.use(Skill.Steel,table[0])&&m.rage[0]===0,'normal play and rage consumption');
 m.beginPatrol();m.settle(table.slice(0,1));
 check(!m.patrolling&&!!m.result&&!new Match().patrolling,'game over and reset');
 const a=new Acting();

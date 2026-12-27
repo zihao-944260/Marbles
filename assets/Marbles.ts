@@ -1,3 +1,5 @@
+import {Glass,CoreMeshes} from './Glass';
+import {Progression} from './Progression';
 import {FaceOff} from './FaceOff';
 import {marbleCount,skillTile,skillX,skillY} from './ComicControls';
 import {turnBanner,Notice} from './TurnBanner';
@@ -14,9 +16,9 @@ import {Teacher} from './Teacher';
 import {schoolSupplies} from './Stationery';
 import {Menu,GameButton} from './Menu';
 import {Sound} from './Sound';
-import {toss,Match,Planner,Skill,names,maxSpeed} from './Match';
+import {toss,Match,Planner,Skill,names,maxSpeed,rageFull} from './Match';
 import { _decorator, Component, Quat, Node, Camera, Rect, MeshRenderer, Material, EffectAsset, resources,
- Texture2D, primitives, utils, Vec3, Vec4, Layers, view, ResolutionPolicy, Graphics, Color, UITransform, Label, input, Input, EventTouch } from 'cc';
+ Texture2D, primitives, utils, Vec3, Vec4, Layers, view, ResolutionPolicy, Graphics, Color, UITransform, Label, input, Input, EventTouch, sys } from 'cc';
 declare const wx: {getMenuButtonBoundingClientRect?:()=>{left:number},getWindowInfo?:()=>{windowWidth:number}};
 import {Acting,Motion,Pose,duelDuration,duelBeat,sweepTime,challenger,flyIn,faceOffDuration} from './Acting';
 import {Body,advance,resolve,opening,maxTeam,deskDepth,slide,movingProps,bookColor,Prop,R,tick,speed} from './Dynamics';
@@ -40,7 +42,7 @@ function cut(p:number[]){
   if(i<0)break;ids.splice(i,1);
  }return tri;
 }
-type Ball=Body & {red:number,ball:Node,shade:Node,mat:Material,rotation:Quat,flash:number,dustDistance:number};
+type Ball=Body & {red:number,ball:Node,shade:Node,glass:Glass,rotation:Quat,flash:number,dustDistance:number,drift:number};
 const pull=184,dead=12;
 const trailCapacity=36,impactCapacity=28;
 @ccclass('Marbles')
@@ -49,6 +51,7 @@ export class Marbles extends Component{
  private acting=new Acting();
  private sound=new Sound();
  private menu:Menu;
+ private progress=new Progression(sys.localStorage);
  private teacher:Teacher;
  private events=new Events();
  private disturbance=false;
@@ -86,7 +89,7 @@ export class Marbles extends Component{
  private intensity=0;private moving=false;
  private delta=new Quat();private axis=new Vec3();
  private pool:Ball[]=[];
- private balls:Ball[]=[];private g:Graphics;private banner:Label[];private counts:Label[]=[];
+ private balls:Ball[]=[];private g:Graphics;private banner:Label[];private counts:Label[]=[];private rageWords:Label[]=[];
  private t=0;private match=new Match();
  private ai:Planner=null;private aimTime=-1;private turnTime=0;
  private title:Label;private summary:Label;private replay:Label;
@@ -96,6 +99,8 @@ export class Marbles extends Component{
  private windWord:Label;
  private buttons:Label[]=[];private callout:Label;
  private hit=-1;private hx=0;private hy=0;private dx=0;private dy=0;private extra=0;
+ private gainTime=-10;
+ private cores=new CoreMeshes();
  private ready=false;private width=0;private height=0;private lens:Camera;private panorama:Node;private scenery:Material;private viewportHeight=1;private screenPolicy=-1;private burst:Label;private touch=-1;
  private fitScreen(){
   const frame=view.getFrameSize();
@@ -116,10 +121,10 @@ export class Marbles extends Component{
  start(){
   this.sound.load(this.node);
   this.fitScreen();
-  resources.load('Inked',EffectAsset,(err,ink)=>{if(err)throw err;this.ink=ink;
+  resources.load(['Inked','Glass'],EffectAsset,(err,effects)=>{if(err)throw err;this.ink=effects[0];
    resources.load('atlas/texture',Texture2D,(err,atlas)=>{if(err)throw err;this.atlas=atlas;
     resources.load('room/texture',Texture2D,(err,room)=>{if(err)throw err;resources.load(['actors/texture','back/texture','fans/texture','teacher/texture','incidents/texture','throws/texture'],Texture2D,(error,textures)=>{
-     if(error)throw error;this.init(room,textures)
+     if(error)throw error;this.init(room,textures,effects[1])
     })})})})
  }
  private material(tex:Texture2D,mode=0,red=0){
@@ -157,7 +162,7 @@ export class Marbles extends Component{
    if(name==='Blue challenger')n.setScale(-d/F,d/F,1);
   }
  }
- private init(room:Texture2D,textures:Texture2D[]){
+ private init(room:Texture2D,textures:Texture2D[],glassEffect:EffectAsset){
   this.root=new Node('Classroom 3D');this.root.parent=this.node.scene;
   const camera=new Node('Table camera');camera.parent=this.root;
   const cam=camera.addComponent(Camera);this.lens=cam;cam.visibility=Layers.Enum.DEFAULT;cam.near=10;cam.far=5000;cam.priority=0;
@@ -183,7 +188,7 @@ export class Marbles extends Component{
    front.push((x-mid)*depth/F,(cy-y)*depth/F,-depth)
   }
   this.mesh('Apron',wood,front,[92/W,809/H,1580/W,809/H,1580/W,871/H,92/W,871/H],[0,1,2,0,2,3]).parent=this.table;
-  const [faces,back,fans]=textures;
+  const [faces,back,fans,,,gestures]=textures;
   const coverStart=this.root.children.length;
   this.coverActors=[this.cel('Blue challenger',faces,4,8,1,305,462,558,710),
    this.cel('Red challenger',faces,4,0,1,1367,462,558,710)];
@@ -205,6 +210,9 @@ export class Marbles extends Component{
   let overlay=new Node('Aim and sparks');overlay.layer=Layers.Enum.UI_2D;overlay.parent=this.node;overlay.addComponent(UITransform);this.g=overlay.addComponent(Graphics);
   this.counts=[0,1].map(()=>{
    const l=this.label(0,0,72);l.isItalic=true;l.outlineWidth=7;return l;
+  });
+  this.rageWords=[0,1].map(()=>{
+   const l=this.label(0,0,26);l.outlineWidth=3;return l;
   });
   this.swish=this.label(0,0,81);this.swish.string='唰——!';
   this.swish.color=new Color(255,248,200);this.swish.outlineWidth=8;
@@ -231,15 +239,16 @@ export class Marbles extends Component{
   this.replay=this.label(mid,587,43);this.replay.string='再来一局';this.replay.outlineWidth=0;this.replay.color=new Color(53,26,16);
   const hud=this.node.children.slice(hudStart);
   this.arenaUI.push(...hud.filter(n=>n!==overlay));
-  this.faceOff=new FaceOff(this.node,faces,textures[5]);
+  this.faceOff=new FaceOff(this.node,faces,gestures);
   const sphere=utils.createMesh(primitives.sphere(R,{segments:40}));
-  const shadows=[0,1].map(r=>this.material(this.atlas,2,r));
+  const shadow=this.material(this.atlas,2);
   for(let i=0;i<maxTeam*2;i++){
-   let red=+(i>=maxTeam),mat=this.material(this.atlas,1,red);
+   const red=+(i>=maxTeam);
    let ball=new Node(red?'Ruby':'Lagoon');ball.parent=this.root;
-   let renderer=ball.addComponent(MeshRenderer);renderer.mesh=sphere;renderer.setSharedMaterial(mat,0);
-   this.pool.push({ball,shade:this.plane('Caustic',shadows[red],71,48),x:0,y:0,vx:0,vy:0,red,mat,fall:0,
-    rotation:new Quat(),rollX:0,rollY:0,spin:0,flash:0,dustDistance:0});
+   let renderer=ball.addComponent(MeshRenderer);renderer.mesh=sphere;
+   const surface=new Glass(glassEffect,room,false,renderer,this.cores);
+   this.pool.push({ball,shade:this.plane('Contact shadow',shadow,2.4*R,2.4*R),x:0,y:0,vx:0,vy:0,red,glass:surface,fall:0,
+    rotation:new Quat(),rollX:0,rollY:0,spin:0,flash:0,dustDistance:0,drift:0});
   }
   const field=this.root.children.slice(fieldStart);
   // Preserve the menu visibility list before grouping the moving parts.
@@ -254,9 +263,10 @@ export class Marbles extends Component{
    for(const n of this.portraits)n.active=home;
    for(const n of field)n.active=!home;
    for(const n of hud)n.active=!home;
+   if(home)this.progress.leave();
    this.reset(home);
   };
-  this.menu=new Menu(this.node,this.sound,show,(x,y)=>this.gameHit(x,y),key=>this.gameClick(key));
+  this.menu=new Menu(this.node,this.sound,show,(x,y)=>this.gameHit(x,y),key=>this.gameClick(key),this.progress,glassEffect,room,this.cores,sphere);
   this.teacher=new Teacher(this.node,textures[3],textures[4]);
   show(true);this.cover();this.ready=true;
   input.on(Input.EventType.TOUCH_START,this.press,this);input.on(Input.EventType.TOUCH_MOVE,this.move,this);
@@ -265,7 +275,7 @@ export class Marbles extends Component{
  onDestroy(){input.off(Input.EventType.TOUCH_START,this.press,this);
 input.off(Input.EventType.TOUCH_MOVE,this.move,this);
 input.off(Input.EventType.TOUCH_END,this.release,this);
-input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();this.chalk.forEach(p=>p.mat.destroy());this.models.forEach(mesh=>mesh.destroy());this.propPaint.forEach(mat=>mat.destroy())}
+input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();this.pool.forEach(b=>b.glass.destroy());this.menu?.destroy();this.cores.destroy();this.chalk.forEach(p=>p.mat.destroy());this.models.forEach(mesh=>mesh.destroy());this.propPaint.forEach(mat=>mat.destroy())}
  private reset(home=false){
   this.menu.setAim();
   const previous=this.match.layout;
@@ -275,8 +285,8 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   for(const puff of this.chalk)puff.node.active=false;
   this.cast=null;this.skill=0;this.fired=this.impactTime=-10;
   this.acting=new Acting();this.remainder=0;this.moving=false;
-  this.touch=-1;this.heavy=null;this.duel=home?null:toss();
-  this.match=new Match(this.duel?.first);this.ai=null;this.aimTime=-1;this.turnTime=this.t;this.hit=-1;this.power=0;this.picked=null;
+  this.touch=-1;this.heavy=null;this.magnetSaves=0;this.events.friendly=this.progress.active?this.progress.friendly:0;this.duel=home?null:toss();
+  this.match=new Match(this.duel?.first,this.progress.active?{...this.progress.levels}:{},this.progress.active?(this.progress.special?.018:Math.max(.025,.12-this.progress.wins*.008)):.078);this.ai=null;this.aimTime=-1;this.turnTime=this.t;this.hit=-1;this.power=0;this.picked=null;
   const start=home?null:opening(previous);
   this.match.layout=start?start.layout:previous;
   this.balls=[];
@@ -286,8 +296,11 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    b.ball.active=b.shade.active=home?slot<3:!!pos;
    if(!b.ball.active)return;
    this.balls.push(b);
-   Object.assign(b,pos,{vx:0,vy:0,fall:0,rollX:0,rollY:0,spin:0,flash:0,dustDistance:0});
-   Quat.identity(b.rotation);
+   Object.assign(b,pos,{vx:0,vy:0,fall:0,rollX:0,rollY:0,spin:0,flash:0,dustDistance:0,drift:0});
+   // The local Y axis of the shadow follows the slope of the playing surface.
+   b.shade.setRotationFromEuler(home?0:-Math.atan2(.8,.6)*180/Math.PI,0,0);
+   b.glass.setDesign(b.red?'ruby':this.progress.equipped);b.glass.reset(slot);
+   Quat.fromEuler(b.rotation,0,0,slot*137.5);
   });
   if(home)for(const model of this.supplies)model.node.active=false;
   else {
@@ -348,12 +361,18 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
  private gameHit(x:number,y:number):GameButton{
   if(this.match.result)return Math.abs(x-mid+(y-587)*.36)<185&&Math.abs(y-587)<55?'again':null;
   if(this.wiping||this.borrowed||this.moving||this.match.side||this.match.patrolling)return null;
-  if(Math.abs(x-skillX[0])<77&&Math.abs(y-skillY)<80&&!this.match.cooldown(0,Skill.Fire))return 'fire';
-  if(Math.abs(x-skillX[1])<77&&Math.abs(y-skillY)<80&&!this.match.cooldown(0,Skill.Steel))return 'steel';
+  if(Math.abs(x-skillX[0])<77&&Math.abs(y-skillY)<80&&this.match.rageReady(0,Skill.Fire))return 'fire';
+  if(Math.abs(x-skillX[1])<77&&Math.abs(y-skillY)<80&&this.match.rageReady(0,Skill.Steel))return 'steel';
   return null;
  }
  private gameClick(key:GameButton){
-  if(key==='reset'||key==='again'){this.reset();return}
+  if(key==='reset'||key==='again'){
+   if(this.progress.active){
+    if(key==='reset'||this.progress.phase==='ended')this.progress.start();
+    else if(this.progress.phase==='choice'){this.menu.showUpgrades();return}
+   }
+   this.reset();return;
+  }
   if(this.match.patrolling)return;
   const p=key==='fire'?Skill.Fire:Skill.Steel;
   this.power=this.power===p?0:p;
@@ -398,7 +417,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   // Invert the perspective derivative at the centre of the selected marble.
   const a=screen(world(b.x,b.y,R));
   const y=this.dy/(.6+.8*(a.y-cy)/F),x=this.dx-.8*(a.x-mid)*y/F;
-  const q=this.charge(),v=maxSpeed[this.power]*this.match.limit*q*(.55+.45*q);
+  const q=this.charge(),v=maxSpeed[this.power]*(this.progress.active&&!b.red?this.progress.power:1)*this.match.limit*q*(.55+.45*q);
   const k=v/(Math.hypot(x,y)||1);
   return {vx:x*k,vy:y*k};
  }
@@ -418,7 +437,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   this.menu.setAim();this.launch(b);
  }
  private launch(b:Ball){
-  if(!this.match.use(this.power))this.power=Skill.Normal;
+  if(!this.match.use(this.power,b))return;
   this.cast=this.power?b:null;this.skill=this.power;this.fired=this.t;this.impactTime=-10;
   Object.assign(b,this.velocity(b));this.moving=true;b.dustDistance=0;
   this.sound.launch(this.power,this.charge());
@@ -447,6 +466,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   if(this.t-this.aimTime>=this.ai.releaseDelay)this.launch(b);
  }
  private heavy:Ball=null;
+ private magnetSaves=0;
  private chalk:{node:Node,mat:Material,params:Vec4,born:number,x:number,y:number,
   dx:number,dy:number,size:number,life:number,opacity:number,lift:number}[]=[];
  private chalkIndex=0;
@@ -520,6 +540,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   if(v>35){victim.dustDistance=0;if(other)other.dustDistance=0}
   if(v<35)return;
   this.splashChalk(victim,other,v,x,y);
+  this.match.impact(victim,other,v);
   this.sound.contact(v,!other,kind);
   const p=screen(world(x,y,R)),strength=Math.min(1,v/1350);
   if(this.cast&&(victim===this.cast||other===this.cast)&&this.t-this.impactTime>.24){
@@ -547,10 +568,11 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    const out=b.fall,oldX=b.x,resting=wind&&!out&&!b.vx&&!b.vy;
    advance(b,tick,wind,this.match.layout,this.balls);
    if(!b.fall)this.shedChalk(b);
-   if(!out&&b.fall){dropped=true;this.sound.drop(this.t);this.acting.drop(b.red,this.t,b.x)}
+   if(!out&&b.fall&&!this.rescue(b)){dropped=true;this.sound.drop(this.t);this.acting.drop(b.red,this.t,b.x)}
 
    // World-space angular velocity = table normal cross rolling velocity / radius.
-   const rollX=resting?(b.x-oldX)/tick:b.rollX;
+   b.drift=resting?(b.x-oldX)/tick:0;
+   const rollX=resting?b.drift:b.rollX;
    const axis=this.axis.set(b.rollY/R,.6*rollX/R+.8*b.spin,-.8*rollX/R+.6*b.spin);
    const omega=axis.length();
    if(omega){
@@ -570,8 +592,23 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    }
    return;
   }
-  resolve(this.balls,this.match.layout,this.heavy,this.contact);
+  resolve(this.balls,this.match.layout,this.heavy,this.contact,this.progress.active?this.progress.shield:0);
   this.moving=movingProps(this.match.layout)||this.balls.some(b=>b.fall?b.fall<.42:speed(b)>0||b.rollX!==0||b.rollY!==0);
+ }
+ // 磁铁体质: the first own marbles about to fall off are pulled back into play.
+ private rescue(b:Ball){
+  const total=this.progress.active?this.progress.saves:0;
+  if(b.red||b.fall<=0||this.magnetSaves>=total)return false;
+  this.magnetSaves++;
+  b.fall=0;
+  const inset=10;
+  if(b.y>480-inset)b.y=480-inset;else if(b.y<-442+inset)b.y=-442+inset;
+  const halfW=600+.036*(b.y+442)-inset;
+  if(b.x>halfW)b.x=halfW;else if(b.x<-halfW)b.x=-halfW;
+  b.vx=b.vy=b.rollX=b.rollY=0;
+  this.notice=['磁铁体质','弹珠被救了回来'];this.noticeTime=this.t;
+  this.sound.bounce(0);
+  return true;
  }
  private effects(skill:Skill){
   const fire=skill===Skill.Fire,g=this.g,b=this.cast||this.picked;
@@ -647,18 +684,39 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    const n=this.balls.filter(b=>b.red===i&&!b.fall).length;
    marbleCount(g,l,i,i?1582-mid-this.redShift:90-mid,cy-81,n,this.balls.length/2,!result&&side===i,382-(i?this.redShift:0));
   });
+  // 怒气值：显示在双方头像下方，满了才能使用烈焰弹/重铁弹。
+  this.rageWords.forEach((l,i)=>{
+   l.node.active=!result;
+   if(result)return;
+   const v=this.match.rage[i],gain=this.match.lastGain[i];
+   const k=i?Math.max(.68,Math.min(1,(382-this.redShift)/382)):1;
+   const x=i?1582-this.redShift-103*k:193,y=146,w=132,h=11;
+   g.lineWidth=3;g.strokeColor=black;g.roundRect(x-mid-w/2,cy-y-h/2,w,h,h/2);g.stroke();
+   g.fillColor=black;g.roundRect(x-mid-w/2+3,cy-y-h/2+3,w-6,h-6,(h-6)/2);g.fill();
+   if(v){
+    g.fillColor=v>=rageFull?gold:new Color(255,103,18);
+    const fw=Math.max(h-6,(w-6)*v/rageFull);
+    g.roundRect(i?x-mid-w/2+3+(w-6)-fw:x-mid-w/2+3,cy-y-h/2+3,fw,h-6,(h-6)/2);g.fill();
+   }
+   g.fillColor=new Color(255,252,218,80);
+   for(let j=20;j<rageFull;j+=20){
+    const tx=i?x-mid-w/2+3+(w-6)*j/rageFull-2:x-mid-w/2+3+(w-6)*j/rageFull;
+    g.rect(tx,cy-y-h/2+3,2,h-6);g.fill();
+   }
+   const flash=gain>0&&this.t-this.gainTime<1.2;
+   l.string=flash?'+'+gain:v+'/'+rageFull;l.color=flash||v>=rageFull?gold:white;
+   l.node.setPosition(i?x-mid-w/2-58:x-mid+w/2+58,cy-y);
+  });
   turnBanner(g,this.banner,this.match,this.height/2,this.t-this.turnTime,this.t-this.noticeTime,
    this.borrowed?null:this.notice,this.picked&&!this.menu.overCancel&&this.match.sweating?Math.round(100*this.charge()):null);
   const selected=this.power||this.skill;
-  // Count unavailable blue turns, excluding the shot already in flight.
-  const remaining=(skill:Skill)=>Math.max(0,this.match.cooldown(0,skill)-((side&&!this.match.first)||(!side&&this.moving&&!this.disturbance)?1:0));
   this.buttons.forEach((l,i)=>{
    l.node.active=!result;
    if(result)return;
-   const turns=remaining(i+1);
-   const disabled=!!(side||this.moving||this.wiping||this.borrowed||patrol||turns);
+   const missing=this.match.needed(0,i+1);
+   const disabled=!!(side||this.moving||this.wiping||this.borrowed||patrol||missing);
    skillTile(g,l,skillX[i]-mid,cy-skillY,i+1,!disabled&&this.power===i+1,
-    disabled,patrol,turns,this.menu.depth(i?'steel':'fire'),this.t);
+    disabled,patrol,missing,this.menu.depth(i?'steel':'fire'),this.t);
   });
   this.callout.node.active=!result&&!!selected;
   if(selected){
@@ -671,7 +729,10 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   this.title.node.active=this.summary.node.active=this.replay.node.active=!!result;
   if(result){
    this.bang.node.active=false;this.burst.node.active=false;
+   this.summary.fontSize=this.progress.active?25:33;
+   this.replay.string=this.progress.active?(this.progress.phase==='choice'?'选择强化':'再挑战'):'再来一局';
    this.summary.string='剩余弹珠    蓝方 '+this.counts[0].string+'   :   '+this.counts[1].string+' 红方';
+   if(this.progress.active)this.summary.string=this.progress.wins+' 连胜 · 最高 '+this.progress.best+(this.progress.reward?' · 获得 '+this.progress.reward:result==='draw'?' · 平局，挑战结束':result==='red'?' · 挑战结束':' · 挑战继续');
    finish(g,this.title,this.summary,this.replay,result,this.t-this.turnTime,this.width,this.height,this.menu.depth('again'));
    return;
   }
@@ -694,7 +755,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
     const preview=[ghost];
     let dist=0,next=R+58,stop=false,bank=false;
     const touch=()=>{stop=true};
-    for(let i=0;i<480&&!stop&&speed(ghost)>0&&dist<750;i++){
+    for(let i=0;i<960&&!stop&&speed(ghost)>0&&dist<(this.progress.active?this.progress.aim:480);i++){
      advance(ghost,tick,this.match.wind,copy);if(ghost.fall)break;
      slide(copy);resolve(preview,copy,this.power===Skill.Steel?ghost:null,touch);
      if(stop&&!bank){
@@ -709,7 +770,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
      const p=screen(world(ghost.x,ghost.y,R));
      if(stop){ring(p.x,p.y,R*p.k,new Color(255,255,240,225),5);break}
      if(dist>=next){
-      const size=8-3*dist/750;
+      const size=8-3*dist/(this.progress.active?this.progress.aim:480);
       dot(p.x,p.y,size+2.5,black);dot(p.x,p.y,size,bank?gold:q>.7?tint:white);next+=29/p.k;
      }
     }
@@ -761,14 +822,17 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
  private cover(){
   const t=this.menu.homeTime;
   this.coverActors.forEach((draw,i)=>draw(challenger(i,t,this.extra)));
-  const spots=[[450,717,85],[204,792,43],[573,815,30],[1222,717,85],[1468,792,43],[1099,815,30]];
+  const spots=[[267,718,79],[164,792,38],[334,814,26],[1405,718,79],[1508,792,38],[1338,814,26]];
   for(let i=0;i<6;i++){
    const b=this.balls[i], [x,y,r]=spots[i];
+   if(!b.red)b.glass.setDesign(this.progress.equipped);
+   b.glass.showcase(t,i);
    const size=r*490/(R*F);
    b.ball.setPosition((x-mid)*490/F,(cy-y)*490/F,-490);
    b.ball.setScale(size,size,size);
-   b.ball.setRotationFromEuler(0,Math.sin(t*.8+i)*28,18*i);
-   this.place(b.shade,x+25,y+r*.65,534,r/38);
+   b.ball.setRotationFromEuler(0,Math.sin(t*.8+i)*28,(i%3)*137.5);
+   this.place(b.shade,x,y+r*.89,534,r/R);
+   b.shade.setScale(r*534/(R*F),.48*r*534/(R*F),1);
   }
  }
  private applyEvent(id:Incident){
@@ -786,7 +850,8 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
     if(!spot)return;
     this.sender=chooseLender(lenders.length,this.sender);
     const b=this.borrowed=spot.ball as Ball;
-    Object.assign(b,spot.pos,{vx:0,vy:0,rollX:0,rollY:0,spin:0,flash:0,dustDistance:0});
+    Object.assign(b,spot.pos,{vx:0,vy:0,rollX:0,rollY:0,spin:0,flash:0,dustDistance:0,drift:0});
+    b.glass.reset(this.balls.indexOf(b));
     Quat.identity(b.rotation);
     this.notice=['借你一颗',(b.red?'红方':'蓝方')+' 获得一颗普通弹珠'];
     break;
@@ -832,7 +897,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    this.scenery.setProperty('params',new Vec4(-1,w,this.height,this.displacement));
   }
   this.menu.update(dt);
-  if(this.menu.home||this.menu.settings){
+  if(this.menu.home||this.menu.settings||this.menu.modal){
    if(this.menu.home)this.cover();
    this.sound.menu(dt);return;
   }
@@ -859,6 +924,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    }
    this.disturbance=false;
    this.cast=null;this.skill=0;this.match.settle(this.balls,shot);
+   if(shot)this.gainTime=this.t;
    if(patrol&&!this.match.patrolling){
     this.acting.leave(this.t);this.sound.patrol(false);
    }
@@ -868,6 +934,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    }
    this.turnTime=this.t;this.aimTime=-1;this.heavy=null;
   }
+  if(this.match.result&&this.progress.active&&this.progress.phase==='battle')this.progress.finish(this.match.result);
   if(!this.moving&&this.displacement)this.shiftDesk(0);
   this.drawChalk();
   let fastest=0;
@@ -893,11 +960,15 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    const size=loan?.72+.28*loanFlight(age,b.red).travel:1-b.fall*1.4;
    b.ball.setScale(size,size,size);
    b.flash=Math.max(0,b.flash-dt*6);
-   b.mat.setProperty('params',new Vec4(1,b.red,b.flash,1+(b===this.cast?this.skill:b===this.picked?this.power:0)));
+   const drift=this.match.wind?b.drift:0;
+   b.glass.roll(dt,b.rollX+drift,b.rollY,loan?12:b.spin,b.flash,b===this.cast?this.skill:b===this.picked?this.power:0);
    const gy=-.6*point.y+.8*(point.z+D);
    if(loan)b.shade.active=age>=releaseAt&&gy>-442;
-   const ground=loan?world(point.x,gy,R):point,a=screen(ground);
-   this.place(b.shade,a.x+31*a.k,a.y+40*a.k,-ground.z-24,a.k);
+   // Project along the desk normal. A small lift keeps the quad above the wood.
+   b.shade.setPosition(world(point.x,gy,1.2));
+   const height=loan?Math.max(0,.8*point.y+.6*(point.z+D)-R):0;
+   const spread=1+Math.min(.85,height/260);
+   b.shade.setScale(spread,spread,1);
    const v=speed(b);
    if(!b.fall)fastest=Math.max(fastest,v);
   }

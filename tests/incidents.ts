@@ -90,6 +90,21 @@ for(const i of [0,1]){
  const t=.21+.39*i;
  check(wipeBeat(t+.01).beat===i&&wipeBeat(t+.01).stroke>.95&&wipeBeat(t+.195).stroke<-.99,'wipe pass');
 }
+// 好人缘: a friendly grade should raise how often the loan (同学送弹珠) event is picked.
+function loanShare(friendly:number){
+ let loans=0,drawn=0;
+ for(let t=0;t<3000;t++){
+  const ev=new Events();ev.reset();ev.friendly=friendly;
+  for(let r=2;r<30;r++){
+   const id=ev.draw(r,balls,props);
+   if(id===null)continue;
+   drawn++;
+   if(id===Incident.Loan)loans++;
+  }
+ }
+ return loans/Math.max(1,drawn);
+}
+check(loanShare(3)>loanShare(0)+.05,'friendly raises loan share');
 console.log('Incidents passed');
 
 import {chooseLender} from '../assets/Incidents';

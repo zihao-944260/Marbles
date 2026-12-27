@@ -26,4 +26,9 @@ check(d.fall>0,'edge');
 const e=ball(-77,1200),f=ball(0,0);e.vy=350;
 collide(e,f,e,noop);
 check(e.vx>400&&f.vx>1200&&f.spin!==0,'heavy glancing shot');
+// 铁壁防守: an own (blue, red===0) marble absorbs only (1-defense) of the incoming impact.
+function body2(x:number,vx:number,red:number):Body{return {x,y:0,vx,vy:0,rollX:0,rollY:0,spin:0,fall:0,red} as unknown as Body}
+const impact=(defense:number)=>{const a=body2(70,0,0),b=body2(0,700,1);collide(a,b,null,noop,defense);return a.vx};
+check(impact(0)>0,'blue takes impact');
+check(Math.abs(impact(.3)-.7*impact(0))<1e-6,'defense scales own impact');
 console.log('Dynamics passed');

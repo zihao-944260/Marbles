@@ -28,17 +28,17 @@ CCProgram desk-vs %{
   in vec2 a_texCoord;
   out vec2 v_uv;
   out vec3 v_projected;
-  out vec3 v_n;
   out vec3 v_core;
-  out vec3 v_eye;
   uniform Paint { vec4 params; };
   vec4 vert () {
     vec4 p = cc_matWorld * vec4(a_position,1.);
     v_core = a_normal;
-    v_n = mat3(cc_matWorld)*a_normal;
-    v_eye = cc_cameraPos.xyz-p.xyz;
     v_uv = a_texCoord;
     vec4 clip = cc_matViewProj*p;
+    if(params.x==2.){
+      // On the desk the shadow widens as the marble rises. The cover is flat.
+      v_core.x=p.z < -800. ? max(1.,length(cc_matWorld[0].xyz)) : 1.;
+    }
     if(params.x==3.25){
       // Keep the soft edges of low chalk puffs from clipping into the desk.
       // Preserve screen-space UVs by replacing only normalized depth.
@@ -54,9 +54,7 @@ CCProgram desk-fs %{
   precision highp float;
   in vec2 v_uv;
   in vec3 v_projected;
-  in vec3 v_n;
   in vec3 v_core;
-  in vec3 v_eye;
   uniform sampler2D mainTexture;
   uniform Paint { vec4 params; };
   vec4 frag () {
@@ -110,46 +108,20 @@ CCProgram desk-fs %{
       return texture(mainTexture,uv);
     }
     if (params.x < 0.5) return texture(mainTexture,v_projected.xy/v_projected.z);
-    if(params.x < 1.5) {
-      // View-dependent cat's-eye glass. The lighting stays in the room as the core turns.
-      vec3 n = normalize(v_n);
-      vec3 eye = normalize(v_eye);
-      vec3 rightDir = normalize(cross(vec3(0.,1.,0.),eye));
-      vec2 p = vec2(dot(n,rightDir),-dot(n,cross(eye,rightDir)));
-      float edge = max(dot(n,eye),0.);
-      vec2 center = mix(vec2(720.,651.),vec2(1148.,342.),params.y);
-      vec2 coord = p;
-      vec2 uv = (center+coord*mix(vec2(42.,40.),vec2(29.,28.),params.y))/vec2(1672.,941.);
-      vec3 col = texture(mainTexture,uv).rgb;
-      // Twisted coloured ribbon in local space, below fixed window reflections.
-      vec3 core = normalize(v_core);
-      float stripe = dot(core,vec3(.48,.78,.40))+.21*sin(4.*core.x+2.*core.z);
-      float band = 1.-smoothstep(.04,.23,abs(stripe));
-      float glint = 1.-smoothstep(.015,.055,abs(stripe-.16));
-      vec3 light = mix(vec3(.22,1.,.96),vec3(1.,.81,.24),params.y);
-      float mask = smoothstep(.3,.7,edge)*(1.-smoothstep(.72,.95,col.g));
-      col = mix(col,light,(.53*band+.67*glint)*mask);
-      col += vec3(1.,.85,.55)*params.z*.5;
-      if(params.w>2.5){
-        float metal = .45+.27*sin(8.*p.y+3.*p.x)+.19*sin(14.*p.y+6.*p.x);
-        col=mix(col,vec3(.53,.71,.92)*metal+.38*glint,.78);
-        col+=vec3(.5,.8,1.)*pow(1.-edge,2.);
-      }else if(params.w>1.5){
-        col=mix(col,vec3(1.,.22+.62*band,.03)+vec3(.45)*glint,.74);
-        col+=vec3(1.,.47,.04)*pow(1.-edge,2.);
-      }
-      col += vec3(.14,.19,.22)*pow(1.-edge,3.);
-      col = mix(vec3(.105,.06,.1),col,smoothstep(.1,.23,edge));
-      return vec4(col,1.);
-    }
     vec2 q = 2.*v_uv-1.;
     if(params.x < 2.5){
-      q.y -= .42*q.x;
-      float shade = (1.-smoothstep(.7,1.,length(q*vec2(1.,1.6))))*(.48-.25*q.x);
-      vec2 h = abs(q-vec2(.22,.0));
-      float shine = exp(-35.*h.x-4.*h.y)+exp(-4.*h.x-35.*h.y);
-      vec3 glow = mix(vec3(.34,1.,1.),vec3(1.,.35,.08),params.y);
-      return vec4(mix(vec3(.19,.06,.13),glow,clamp(shine*2.,0.,1.)),max(shade,shine));
+      // In units of the marble radius, with the origin directly under its centre.
+      vec2 foot=2.4*q;
+      float heightFade=1./(v_core.x*v_core.x);
+      float contact=exp(-3.8*dot(foot,foot))*heightFade;
+      // A wide window casts a soft pool of shade with no hard perimeter.
+      vec2 offsetFromLight=foot-vec2(.48,.27);
+      vec2 axis=vec2(.87,.49);
+      vec2 penumbra=vec2(dot(offsetFromLight,axis)*.94,dot(offsetFromLight,vec2(-axis.y,axis.x))*1.27);
+      float shade=exp(-1.28*dot(penumbra,penumbra));
+      float alpha=(.83*contact+.47*shade*(1.-contact))*heightFade;
+      alpha*=1.-smoothstep(1.93,2.4,max(abs(foot.x),abs(foot.y)));
+      return vec4(.105,.046,.031,alpha);
     }
     // Warm mineral chalk: lit upper edges, powdery interior and loose grains.
     float age=params.z;
