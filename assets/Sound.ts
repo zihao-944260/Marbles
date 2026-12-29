@@ -1,10 +1,12 @@
+import {storyBeats} from './StoryBeats';
 import {sys, AudioClip, AudioSource, Node, resources} from 'cc';
 import {Venue} from './Dynamics';
+import {venueBundle} from './ChapterAssets';
 import {Skill} from './Match';
 
 const impactSounds:Record<string,string>={
  books:'drop',chips:'drop',milk:'drop',cap:'tick',biscuit:'tick',candy:'tick',
- top:'clack',baton:'clack',cup:'clack',melon:'drop',fan:'drop',cone:'rubber',tennis:'rubber',
+ top:'wood-spin',baton:'clack',cup:'enamel',melon:'rind',fan:'palm',cone:'rubber',tennis:'rubber',
  case:'clack',soda:'clack',chocolate:'clack'
 };
 const clamp=(x:number)=>Math.max(0,Math.min(1,x));
@@ -25,6 +27,19 @@ export class Sound {
  }
  save(){
   try{sys.localStorage.setItem(this.storageKey,JSON.stringify({levels:this.levels,enabled:this.enabled}))}catch{}
+ }
+ private storyClips=new Set<string>();
+ story(group:number,from:number,to:number){
+  storyBeats(group,from,to,(key,gain)=>this.scene(key,gain));
+ }
+ scene(key:string,gain:number){
+   if(!this.effects||!this.bank[key])return;
+   if(this.storyClips.has(key))this.bank[key].stop();
+   this.storyClips.add(key);this.play(key,gain);
+ }
+ stopStory(){
+  for(const key of this.storyClips)this.bank[key].stop();
+  this.storyClips.clear();
  }
  private quiet=false;
  patrol(on:boolean){
@@ -73,6 +88,12 @@ export class Sound {
  private cheerAt=-1;
  private lastCheer=-10;
  private lastDrop=-10;
+ private lastSplash=-10;
+ splash(t:number,strength:number){
+  if(t-this.lastSplash<.12)return;
+  this.lastSplash=t;
+  this.play('splash',.15+.48*strength);
+ }
 
  private parent:Node;
  private venue:Venue;
@@ -81,11 +102,14 @@ export class Sound {
   this.venue=venue;
   this.music.stop();this.music.clip=null;this.started=false;
   const track={classroom:'after-school',shop:'corner-shop',court:'rain-court',yard:'summer-yard'}[venue];
-  resources.load(track,AudioClip,(err,clip)=>{
+  venueBundle(venue).then(pack=>pack.load(track,AudioClip,(err,clip)=>{
    if(!this.parent.isValid||venue!==this.venue)return;
    if(err){console.warn('Music load failed',err);this.venue=null;return}
    this.music.volume=0;this.music.clip=clip;
    if(this.requested)this.startMusic();
+  })).catch(error=>{
+   if(venue===this.venue)this.venue=null;
+   console.warn('Music bundle load failed',error);
   });
  }
  load(parent:Node){
@@ -126,9 +150,10 @@ export class Sound {
  }
  reset(){
   this.quiet=false;
-  for(const key in this.bank)this.bank[key].stop();
+  // A chapter handover resets the table while the transition is still playing.
+  for(const key in this.bank)if(!this.storyClips.has(key))this.bank[key].stop();
   this.band=-1;this.held=this.rolling=false;this.pending=0;
-  this.duckUntil=this.cheerAt=-1;this.lastCheer=this.lastDrop=this.lastHit=-10;
+  this.duckUntil=this.cheerAt=-1;this.lastCheer=this.lastDrop=this.lastHit=this.lastSplash=-10;
  }
  charge(q:number){
   const band=q<.03?-1:q<.32?0:q<.62?1:q<.92?2:3;

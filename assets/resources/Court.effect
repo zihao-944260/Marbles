@@ -1,0 +1,223 @@
+CCEffect %{
+  techniques:
+  - passes:
+    - vert: sports-vs:vert
+      frag: sports-fs:frag
+      rasterizerState: { cullMode: none }
+      properties:
+        mainTexture: { value: white }
+        shift: { value: [0,0,1,0] }
+        water: { value: [115,68,55,0] }
+        wakeA: { value: [0,0,-1,0] }
+        wakeB: { value: [0,0,-1,0] }
+        wakeC: { value: [0,0,-1,0] }
+  - passes:
+    - vert: sports-vs:vert
+      frag: contact-fs:frag
+      rasterizerState: { cullMode: none }
+      depthStencilState: { depthTest: true, depthWrite: false }
+      blendState:
+        targets:
+        - blend: true
+          blendSrc: src_alpha
+          blendDst: one_minus_src_alpha
+      properties:
+        shift: { value: [0,0,1,0] }
+}%
+CCProgram sports-vs %{
+  precision highp float;
+  #include <builtin/uniforms/cc-global>
+  #include <builtin/uniforms/cc-local>
+  in vec3 a_position;
+  in vec3 a_normal;
+  in vec2 a_texCoord;
+  out vec3 v_normal;
+  out vec3 v_local;
+  out vec3 v_world;
+  out vec2 v_paint;
+  out vec2 v_center;
+  uniform TableMotion { vec4 shift; };
+  vec3 tablePosition(vec3 p){
+    // Undo the desk bump before sampling the tabletop or simulating waves.
+    p.xy-=shift.xy;
+    p.xy=mat2(shift.z,-shift.w,shift.w,shift.z)*p.xy;
+    return p+vec3(0.,0.,1500.);
+  }
+  vec3 onDesk(vec3 p){
+    return vec3(p.x,-.6*p.y+.8*p.z,.8*p.y+.6*p.z);
+  }
+  vec4 vert(){
+    vec4 p=cc_matWorld*vec4(a_position,1.);
+    v_world=onDesk(tablePosition(p.xyz));
+    v_center=onDesk(tablePosition(cc_matWorld[3].xyz)).xy;
+    v_local=onDesk(a_position);
+    v_normal=onDesk(mat3(cc_matWorld)*onDesk(a_normal));
+    v_paint=a_texCoord;
+    return cc_matViewProj*p;
+  }
+}%
+CCProgram contact-fs %{
+  precision highp float;
+  in vec3 v_local;
+  in vec3 v_world;
+  in vec2 v_paint;
+  in vec2 v_center;
+  vec4 frag(){
+    vec2 q=v_world.xy-v_center;
+    float shade;
+    float contact;
+    vec3 bounce;
+    float reflection;
+    if(v_paint.x<1.5){
+      shade=1.-smoothstep(27.,53.,length((q-vec2(27.,17.))*vec2(.93,1.06)));
+      contact=exp(-dot(q,q)*.0018);
+      bounce=vec3(.62,.67,.12);
+      reflection=1.-smoothstep(5.,39.,length(q-vec2(0.,36.)));
+    }else if(v_paint.x<2.5){
+      float r=length(q);
+      contact=1.-smoothstep(48.,63.,r);
+      vec2 axis=vec2(.85,.53);
+      float along=dot(q,axis);
+      float d=length(q-axis*clamp(along,0.,73.));
+      shade=1.-smoothstep(8.,31.,d+max(0.,along-46.)*.17);
+      bounce=vec3(.81,.30,.08);
+      reflection=1.-smoothstep(8.,42.,length(q-vec2(0.,62.)));
+    }else{
+      vec2 local=v_local.xy;
+      local.x-=clamp(local.x,-83.,83.);
+      contact=1.-smoothstep(5.,30.,length(local));
+      shade=1.-smoothstep(8.,39.,length(local-vec2(11.,10.)));
+      bounce=vec3(.78,.12,.17);
+      reflection=1.-smoothstep(4.,34.,length(local-vec2(0.,23.)));
+    }
+    vec3 ink=mix(vec3(.032,.063,.118),bounce,.45*reflection*(1.-contact));
+    return vec4(ink,min(.84,.63*contact+.42*shade+.26*reflection));
+  }
+}%
+CCProgram sports-fs %{
+  precision highp float;
+  in vec3 v_normal;
+  in vec3 v_local;
+  in vec3 v_world;
+  in vec2 v_paint;
+  in vec2 v_center;
+  uniform sampler2D mainTexture;
+  uniform Rain { vec4 water; vec4 wakeA; vec4 wakeB; vec4 wakeC; };
+  float hash(vec2 p){
+    return fract(52.982*fract(dot(p,vec2(.06711,.00584))));
+  }
+  float band(float x,float center,float w){
+    return 1.-smoothstep(w-.85,w+.85,abs(x-center));
+  }
+  // A bright lip and a darker trough. Work in physical units, so circles
+  // foreshorten through the same perspective as the rolling marbles.
+  float wave(vec2 delta,float age,float reach){
+    float d=length(delta)-reach*age;
+    float crest=.52+.48*abs(dot(delta,vec2(.41,.91)))/max(1.,length(delta));
+    float fade=smoothstep(0.,.08,age)*(1.-smoothstep(.24,1.,age));
+    return (band(d,0.,1.48)-.29*band(d,3.,1.9)+.43*band(d,-10.,1.))*fade*crest;
+  }
+  float wake(vec4 hit){
+    float age=(water.w-hit.z)*1.65;
+    if(age<0. || age>1.)return 0.;
+    return wave(v_world.xy-hit.xy,age,106.)*hit.w;
+  }
+  vec3 puddle(){
+    vec2 q=v_local.xy;
+    float t=water.w;
+    vec2 center=v_center;
+    float seed=dot(center,vec2(.012,.018));
+    // Use the rounded contact profile with a shallow, stationary broken edge.
+    vec2 edge=abs(q)-water.xy+water.z;
+    float d=length(max(edge,0.))-water.z;
+    d+=3.7*sin(.074*q.x+.048*q.y+seed)+2.6*sin(.123*q.y-.046*q.x)
+        +1.4*sin(.202*q.x+.145*q.y)+.78*sin(.37*q.x-.21*q.y);
+    d=min(d,length(q-vec2(106.,53.))-5.4);
+    d=min(d,length(q-vec2(92.,67.))-2.9);
+    d=min(d,length(q-vec2(-121.,-24.))-4.8);
+    d=min(d,length(q-vec2(-76.,-74.))-3.6);
+    if(d>5.)discard;
+    // Sample the actual painted playing surface under the water, including
+    // the dividing line. This mesh only occupies the interior of the table.
+    vec2 projected=vec2(v_world.x,.6*v_world.y)*1310./(1500.-.8*v_world.y);
+    float depth=(projected.y+187.5)/526.;
+    float u=(projected.x+423.+324.*depth)/(848.+648.*depth);
+    vec2 rails=mix(vec2(677.,1356.),vec2(425.,1608.),depth);
+    vec2 uv=vec2(mix(rails.x,rails.y,u),233.+407.*depth)/vec2(2043.,770.);
+    vec3 under=texture(mainTexture,uv).rgb;
+    float cycle=t*.43+seed;
+    vec2 drip=vec2(46.*sin(floor(cycle)*4.1),26.*cos(floor(cycle)*1.9));
+    float rings=wave(q-drip,fract(cycle)*1.68,65.)*.68+wake(wakeA)+wake(wakeB)+wake(wakeC);
+    // Borrow the reflected foliage and cloud shapes from the painted apron.
+    vec2 sky=(v_world.xy-center)*.82+vec2(31.*sin(seed),7.*sin(seed));
+    sky.x*=seed<0.?-1.:1.;
+    sky.x+=1.4*sin(.21*sky.y+t*1.7)+5.*rings;
+    sky.y+=1.1*sin(.14*sky.x+t)+3.*rings;
+    vec3 canopy=texture(mainTexture,(vec2(1846.,567.)+sky)/vec2(2043.,770.)).rgb;
+    float cloud=smoothstep(.30,.74,canopy.r);
+    vec3 reflection=mix(vec3(.055,.32,.50),vec3(.69,.901,.97),cloud);
+    reflection+=.16*canopy;
+    vec3 col=mix(under*vec3(.76,1.13,1.29),reflection,.57);
+    col+=vec3(.48,.62,.68)*clamp(rings,-.24,1.);
+    float light=.5+.5*sin(.07*q.x-.08*q.y+seed);
+    float sparkle=pow(max(0.,sin(.085*q.x+.12*q.y+t*1.6+seed)),10.);
+    col=mix(col,vec3(.03,.14,.24),.66*band(d,.1,2.65));
+    col+=vec3(.69,.91,.96)*band(d,-2.8,1.67)*(.32+.56*light+.4*sparkle);
+    // A few narrow sun glints break up the edge of the water.
+    vec2 glint=v_world.xy-center-vec2(47.*sin(seed*8.),-32.);
+    col+=vec3(1.,.94,.78)*(.45+.4*sin(t*3.+seed))*
+      (1.-smoothstep(0.,2.3,abs(glint.y)+.115*abs(glint.x)));
+    col+=vec3(.38,.59,.64)*band(d,-6.,.9)*sparkle;
+    return mix(col,under,smoothstep(1.,5.,d));
+  }
+  vec4 frag(){
+    if(v_paint.x<.5)return vec4(puddle(),1.);
+    vec3 n=normalize(v_normal);
+    vec3 eye=normalize(vec3(0.,1200.,900.)-v_world);
+    vec3 light=normalize(vec3(-.67,-.42,.93));
+    float lit=dot(n,light);
+    float nv=max(0.,dot(n,eye));
+    float gloss=max(0.,dot(n,normalize(light+eye)));
+    vec3 p=v_local;
+    float grain=hash(floor(p.xy*1.6+p.z*vec2(.7,-1.5)))-.5;
+    float part=v_paint.y;
+    vec3 paint;
+    float shine=1.;
+    if(v_paint.x<1.5){
+      // A continuous double curve around a felt sphere, with a recessed stitch.
+      vec3 s=normalize(p);
+      float seam=abs(s.x-.69*(s.y*s.y-s.z*s.z));
+      paint=mix(vec3(.56,.71,.075),vec3(.90,.97,.23),.44+.56*lit);
+      paint*=1.-.38*(1.-smoothstep(.09,.15,seam));
+      paint=mix(paint,vec3(1.,.995,.84),1.-smoothstep(.05,.10,seam));
+      paint+=.115*grain;
+      shine=.13;
+    }else if(v_paint.x<2.5){
+      paint=vec3(1.,.285,.052);
+      float tape=max(band(p.z,41.,7.4),band(p.z,70.,6.1));
+      paint=mix(paint,vec3(1.,.968,.826),tape);
+      paint*=1.-.32*(band(p.z,32.,.91)+band(p.z,62.,.91));
+      if(part>.5){
+        paint=vec3(.12,.14,.19)+.07*band(p.z,10.,1.3);
+        shine=.25;
+      }
+      paint+=grain*.046;
+    }else{
+      float x=abs(p.x);
+      paint=vec3(.96,.073,.16);
+      paint=mix(paint,vec3(1.,.79,.31),band(x,61.,3.)+band(x,72.,1.6));
+      float stripe=x-abs(p.y)*.55;
+      paint=mix(paint,vec3(1.,.94,.79),max(band(stripe,12.,3.),band(stripe,24.,3.)));
+      if(part>.5)paint=part>1.5?vec3(.85,.87,.90):vec3(.16,.11,.16);
+      shine=1.26;
+    }
+    if(part>2.5)return vec4(.09,.047,.071,1.);
+    // Warm direct sun, cool reflected sky and a thin ink-coloured silhouette.
+    vec3 color=paint*(vec3(.53,.52,.61)+vec3(.53,.49,.39)*smoothstep(-.32,.86,lit));
+    color*=.78+.22*smoothstep(0.,32.,v_world.z);
+    color+=vec3(1.,.91,.72)*shine*(.31*pow(gloss,12.)+.7*pow(gloss,72.));
+    color+=vec3(.16,.22,.27)*pow(1.-nv,3.)*smoothstep(-.4,.6,n.z);
+    color=mix(vec3(.105,.073,.11),color,smoothstep(.035,.29,nv));
+    return vec4(color,1.);
+  }
+}%

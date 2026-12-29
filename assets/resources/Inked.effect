@@ -59,6 +59,26 @@ CCProgram desk-fs %{
   in vec3 v_core;
   uniform sampler2D mainTexture;
   uniform Paint { vec4 rims; vec4 registration; vec4 params; };
+  // Sparse drips in the reflected sky beside the bench and basket.
+  // Work in painted pixels so the ripples stay put during the opening pan.
+  vec3 afterRain(vec2 uv,vec3 color){
+    vec2 px=uv*vec2(2043.,770.);
+    bool left=px.x<1020.;
+    bool track=px.y<225.;
+    vec2 q=px-(track?vec2(758.,119.):left?vec2(108.,478.):vec2(1840.,572.));
+    if(abs(q.x)>112.||abs(q.y)>67.)return color;
+    float clock=registration.w*(track?.28:left?.34:.41)+(track?.54:left?.2:.77);
+    q-=vec2(43.*sin(floor(clock)*4.),13.*cos(floor(clock)*2.));
+    if(track)q*=vec2(1.45,1.9);
+    q.y*=2.8;
+    float age=fract(clock);
+    float d=length(q)-age*68.;
+    float rim=1.-smoothstep(.7,2.8,abs(d));
+    float second=1.-smoothstep(.9,3.,abs(d+13.));
+    float shade=1.-smoothstep(.9,4.,abs(d-4.));
+    float fade=smoothstep(0.,.09,age)*(1.-smoothstep(.22,1.,age));
+    return color+vec3(.31,.39,.41)*(rim+.51*second-.46*shade)*fade;
+  }
   vec4 frag () {
     if(params.x>5.5) return vec4(v_core,params.w);
     // Four columns of independent cel drawings. Key out the green matte before depth writes.
@@ -121,7 +141,15 @@ CCProgram desk-fs %{
       }else{
         uv.y+=registration.z*min(1.,min(uv.y*3.3,(1.-uv.y)*6.))/770.;
       }
-      return texture(mainTexture,uv);
+      vec4 scene=texture(mainTexture,uv);
+      if(registration.w>0. && params.x> -1.5)scene.rgb=afterRain(uv,scene.rgb);
+      // Modulate the sunlit stone without sliding the slab or table edges.
+      if(registration.w<0. && params.x< -1.5){
+        float mask=smoothstep(.52,.84,scene.g);
+        float light=texture(mainTexture,uv+vec2(registration.z,registration.w+5.)/vec2(2043.,770.)).g;
+        scene.rgb+=vec3(.56,.44,.28)*mask*(light-scene.g);
+      }
+      return scene;
     }
     if (params.x < 0.5) return texture(mainTexture,v_projected.xy/v_projected.z);
     vec2 q = 2.*v_uv-1.;
@@ -138,6 +166,13 @@ CCProgram desk-fs %{
       float alpha=(.83*contact+.47*shade*(1.-contact))*heightFade;
       alpha*=1.-smoothstep(1.93,2.4,max(abs(foot.x),abs(foot.y)));
       return vec4(.105,.046,.031,alpha);
+    }
+    if(params.x==3.){
+      vec2 drop=q*vec2(1.+.28*q.y,1.);
+      float r=length(drop);
+      float glint=1.-smoothstep(.06,.34,length(drop+vec2(.23,.27)));
+      vec3 water=mix(vec3(.24,.64,.85),vec3(.73,.98,1.),smoothstep(.18,.8,r));
+      return vec4(water+glint*.7,params.w*(1.-smoothstep(.66,.93,r)));
     }
     // Warm mineral chalk: lit upper edges, powdery interior and loose grains.
     float age=params.z;

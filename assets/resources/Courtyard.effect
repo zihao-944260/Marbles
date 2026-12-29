@@ -1,0 +1,273 @@
+CCEffect %{
+  techniques:
+  - passes:
+    - vert: yard-vs:vert
+      frag: objects-fs:frag
+      rasterizerState: { cullMode: none }
+      properties:
+        mainTexture: { value: white }
+        surfaces: { value: white }
+        daylight: { value: [0,0,0,0] }
+        teaA: { value: [0,0,-5,0] }
+        teaB: { value: [0,0,-5,0] }
+  - passes:
+    - vert: yard-vs:vert
+      frag: yard-shadow-fs:frag
+      rasterizerState: { cullMode: none }
+      depthStencilState: { depthTest: true, depthWrite: false }
+      blendState:
+        targets:
+        - blend: true
+          blendSrc: src_alpha
+          blendDst: one_minus_src_alpha
+      properties: {}
+}%
+CCProgram yard-vs %{
+  precision highp float;
+  #include <builtin/uniforms/cc-global>
+  #include <builtin/uniforms/cc-local>
+  in vec3 a_position;
+  in vec3 a_normal;
+  in vec2 a_texCoord;
+  out vec2 v_id;
+  out vec3 v_shape;
+  out vec3 v_n;
+  out vec3 v_desk;
+  out vec2 v_origin;
+  vec3 desk(vec3 p){return vec3(p.x,-.6*p.y+.8*p.z,.8*p.y+.6*p.z);}
+  vec4 vert(){
+    vec4 p=cc_matWorld*vec4(a_position,1.);
+    v_origin=desk(cc_matWorld[3].xyz+vec3(0.,0.,1500.)).xy;
+    v_desk=desk(p.xyz+vec3(0.,0.,1500.));
+    v_shape=desk(a_position);
+    v_n=desk(mat3(cc_matWorld)*desk(a_normal));
+    v_id=a_texCoord;
+    return cc_matViewProj*p;
+  }
+}%
+CCProgram yard-shadow-fs %{
+  precision highp float;
+  in vec2 v_id;
+  in vec3 v_shape;
+  in vec3 v_desk;
+  in vec2 v_origin;
+  vec4 frag(){
+    vec2 p=v_desk.xy-v_origin;
+    vec2 d=vec2(.73,.46);
+    float r=length(p);
+    float shade;
+    if(v_id.x<.5){
+      float body=length(p-d*clamp(dot(p,d)/dot(d,d),68.,98.));
+      shade=.92*exp(-.006*r*r)+.19*exp(-.0015*r*r)+.49*(1.-smoothstep(46.,72.,body));
+    }else if(v_id.x<1.5){
+      float height=v_id.y>4.5?55.:37.;
+      shade=.83*exp(-.00038*r*r)+.52*(1.-smoothstep(54.,80.,length(p-d*height)));
+    }else if(v_id.x<2.5){
+      shade=.74*(1.-smoothstep(34.,55.,r));
+      vec2 q=p-d*clamp(dot(p,d)/dot(d,d),0.,79.);
+      shade+=.45*(1.-smoothstep(37.,59.,length(q)));
+      vec2 h=(v_shape.xy-vec2(66.,16.))*vec2(1.,1.5);
+      shade+=.19*(1.-smoothstep(6.,16.,abs(length(h)-18.)));
+    }else{
+      vec2 q=v_shape.xy-vec2(6.,-12.);
+      shade=.61*(1.-smoothstep(57.,73.,length(q*vec2(1.,1.02))));
+      q=v_shape.xy-vec2(3.,4.);
+      q.y-=clamp(q.y,40.,80.);
+      shade+=.58*(1.-smoothstep(3.,13.,length(q)));
+    }
+    return vec4(.105,.054,.059,min(.84,shade));
+  }
+}%
+CCProgram objects-fs %{
+  precision highp float;
+  in vec2 v_id;
+  in vec3 v_shape;
+  in vec3 v_n;
+  in vec3 v_desk;
+  in vec2 v_origin;
+  uniform sampler2D mainTexture;
+  uniform sampler2D surfaces;
+  uniform Summer { vec4 daylight; vec4 teaA; vec4 teaB; };
+  float brush(vec2 p){
+    return fract(52.982*fract(dot(floor(p),vec2(.06711,.00584))))-.5;
+  }
+  float line(float x,float center,float w){
+    return 1.-smoothstep(w-.82,w+.82,abs(x-center));
+  }
+  // Use the sunlight painted on the stone as an overhead canopy. Taller
+  // parts sample farther along the sun's direction than their foot.
+  float dappling(vec3 pos){
+    vec2 xy=pos.xy+vec2(.73,.46)*pos.z;
+    vec2 projected=vec2(xy.x,.6*xy.y)*1310./(1500.-.8*xy.y);
+    float depth=(projected.y+187.5)/526.;
+    float u=(projected.x+423.+324.*depth)/(848.+648.*depth);
+    vec2 rails=mix(vec2(648.,1344.),vec2(419.,1579.),depth);
+    vec2 uv=vec2(mix(rails.x,rails.y,u),247.+389.*depth);
+    uv+=daylight.zw;
+    return smoothstep(.51,.91,texture(mainTexture,uv/vec2(2043.,770.)).g);
+  }
+  // Planar and cylindrical mappings use the four regions of the surface
+  // sheet. Inset the material cells to avoid neighbouring texels at seams.
+  vec3 sampleCell(vec2 cell,vec2 uv){
+    return texture(surfaces,(cell+clamp(uv,.009,.991))*.5).rgb;
+  }
+  vec3 wood(vec3 p,float part){
+    float r=length(p.xy);
+    vec2 uv=vec2(.5+p.x/134.,.5+p.y/134.);
+    vec3 grain=sampleCell(vec2(0.,1.),uv);
+    if(part<.5){
+      vec2 barrel=vec2(.5+p.x/133.,(125.-p.z+.11*p.y)/130.);
+      vec3 side=sampleCell(vec2(0.,1.),barrel);
+      float scar=side.g+.12*side.b;
+      // A trace of old red paint survives between the whip grooves.
+      float band=smoothstep(84.,86.,p.z)*(1.-smoothstep(93.,95.,p.z));
+      side=mix(side,side*vec3(1.04,.41,.36),band*(1.-smoothstep(.37,.59,scar)));
+      side*=1.-.19*line(p.z,70.,1.3);
+      return side*vec3(1.10,1.11,1.03);
+    }
+    if(part<1.5)return p.z<20.?vec3(.62,.59,.53):vec3(.67,.49,.28);
+    if(part<2.5)return grain*vec3(.55,.42,.34);
+    vec3 cap=grain*vec3(1.10,1.18,1.12);
+    float turned=length(p.xy+vec2(.9,1.2));
+    cap*=1.-.28*line(turned,32.,1.)-.18*line(turned,27.,1.2);
+    cap+=.13*line(r,48.,1.9);
+    // Darkening along the cut end and a small seasoning check.
+    float split=abs(p.x+.23*p.y+sin(.46*p.y)+grain.g*5.);
+    cap*=1.-.63*(1.-smoothstep(.35,1.6,split))*smoothstep(14.,49.,p.y);
+    return cap;
+  }
+  vec3 melon(vec3 p,float part){
+    if(part>5.5)return vec3(.36,.29,.084);
+    bool whole=part>4.5;
+    if(!whole&&part>.5){
+      vec2 cut=p.xy/143.+.5;
+      vec3 flesh=sampleCell(vec2(0.),cut);
+      return flesh*vec3(.97,1.01,.99);
+    }
+    vec3 local=whole?p:p-vec3(0.,0.,68.);
+    float theta=atan(local.y,local.x+.001);
+    float azimuth=theta*.238732+.024*sin(local.z*.057+theta*3.);
+    float h=asin(clamp(local.z/71.,-.999,.999))*.31831+.5;
+    vec2 skin=vec2(abs(fract(azimuth)*2.-1.),.92-.88*h);
+    vec3 rind=sampleCell(vec2(1.,0.),skin);
+    rind*=vec3(1.12,1.14,.91);
+    if(whole){
+      float stalk=smoothstep(4.,13.,length(p.xy));
+      rind=mix(vec3(.27,.22,.077),rind,stalk);
+      float spot=length((p.xy-vec2(12.,-13.))*vec2(.76,1.12));
+      rind=mix(rind,vec3(.85,.71,.34),.50*(1.-smoothstep(8.,42.,spot))*(1.-step(0.,p.z)));
+    }
+    return rind;
+  }
+  vec3 enamel(vec3 p,float part){
+    vec3 blue=vec3(.048,.135,.238),ivory=vec3(.958,.919,.817);
+    float a=atan(p.x,p.y+.001);
+    vec2 wearUV=vec2(.5+p.x/110.,.08+p.z*.0094);
+    float wear=sampleCell(vec2(0.,1.),wearUV).g;
+    if(part<.5){
+      float angle=asin(sin(a));
+      vec2 printUV=vec2(.5+angle*.51,(78.-p.z)/67.);
+      vec3 decal=sampleCell(vec2(1.),printUV);
+      float edge=max(abs(printUV.x-.5),abs(printUV.y-.5));
+      vec3 body=mix(ivory,decal,1.-smoothstep(.435,.507,edge));
+      body*=.977+.083*wear;
+      body=mix(body,blue,.76*line(p.z,10.,1.1));
+      float chip=max(smoothstep(75.,82.,p.z),1.-smoothstep(4.,8.,p.z));
+      return mix(body,vec3(.28,.135,.061),chip*smoothstep(.41,.53,wear));
+    }
+    if(part<1.5){
+      float chip=smoothstep(.37,.51,wear+.052*sin(17.*a));
+      return mix(blue,vec3(.51,.305,.148),chip)+.065*line(p.z,85.,.87);
+    }
+    if(part<2.5){
+      float height=smoothstep(57.,81.,p.z);
+      return mix(vec3(.56,.37,.196),ivory,height)*(.76+.24*height);
+    }
+    if(part>3.5){
+      return mix(ivory,blue,smoothstep(3.3,4.95,abs(p.y)+.55*wear));
+    }
+    vec4 tea=distance(v_origin,teaA.xy)<distance(v_origin,teaB.xy)?teaA:teaB;
+    float age=daylight.x-tea.z;
+    float intensity=tea.w*exp(-3.7*age)*(1.-smoothstep(55.,130.,distance(v_origin,tea.xy)));
+    float r=length(p.xy);
+    vec2 q=p.xy+intensity*vec2(5.,8.)*sin(23.*age+.17*r);
+    // The rim shades the far side. Reflections stay aligned with the tree
+    // above the table as the mug spins beneath it.
+    vec2 sky=v_desk.xy-v_origin+q-p.xy;
+    vec3 canopy=texture(mainTexture,(vec2(725.,340.)+sky*1.34)/vec2(2043.,770.)).rgb;
+    vec3 amber=mix(vec3(.235,.095,.027),vec3(.73,.41,.107),smoothstep(-19.,37.,sky.x+.8*sky.y));
+    amber+=vec3(.19,.27,.30)*smoothstep(.54,.96,canopy.g);
+    amber*=1.-.4*smoothstep(36.,42.,r);
+    amber+=vec3(.51,.54,.51)*line(length(sky+vec2(-2.,1.)),38.,.98)*smoothstep(4.,32.,-sky.x-.5*sky.y);
+    amber+=.17*intensity*sin(.57*r-21.*age);
+    vec2 leaf=q-vec2(11.,5.);
+    float sprig=min(length(vec2(leaf.x*.34,leaf.y+.34*leaf.x)),length(vec2((leaf.x-4.)*.54,leaf.y-5.-.42*leaf.x)));
+    return mix(amber,vec3(.17,.139,.026),1.-smoothstep(1.3,3.1,sprig));
+  }
+  vec3 palm(vec3 p,float part){
+    if(part>3.5)return vec3(.88,.107,.057);
+    if(part>2.5)return vec3(.69,.35,.093)+.064*sin(2.*p.x);
+    float a=atan(p.x,37.-p.y+.0001);
+    if(part>1.5)return vec3(.98,.74,.34);
+    if(part>.5)return mix(vec3(.51,.19,.041),vec3(.95,.55,.16),smoothstep(-.15,.5,sin(a*115.)));
+    vec2 f=vec2(p.x+p.y,p.y-p.x)*.153;
+    vec2 t=fract(f)-.5;
+    float weave=mod(floor(f.x)+floor(f.y),2.)<1.?t.x:t.y;
+    vec3 straw=mix(vec3(.82,.49,.15),vec3(1.,.835,.45),.52+.32*cos(32.*a)+.15*sin(75.*a));
+    return straw+(.085-.27*abs(weave));
+  }
+  vec4 frag(){
+    vec3 p=v_shape;
+    float kind=v_id.x,part=v_id.y;
+    vec3 n=normalize(v_n);
+    vec3 eye=normalize(vec3(0.,1200.,900.)-v_desk);
+    vec3 sun=normalize(vec3(-.73,-.46,1.));
+    float grain=brush(p.xy+p.z*vec2(.34,1.7));
+    vec3 paint;
+    float gloss;
+    if(kind<.5){
+      paint=wood(p,part);
+      gloss=part>.5&&part<1.5?1.19:.29;
+
+    }else if(kind<1.5){
+      paint=melon(p,part);
+      gloss=part>4.5||part<.5?.63:.14;
+    }else if(kind<2.5){
+      paint=enamel(p,part);
+      gloss=.94;
+    }else{
+      paint=palm(p,part);
+      gloss=.21;
+    }
+    float lit=smoothstep(-.46,.88,dot(n,sun));
+    float sky=dappling(v_desk);
+    vec3 light=vec3(.60,.56,.57)+vec3(.45,.45,.40)*lit;
+    light+=sky*vec3(.15,.12,.068)*(.32+.68*lit);
+    float spec=max(0.,dot(n,normalize(eye+sun)));
+    float nv=max(0.,dot(n,eye));
+    if(kind<2.5){
+      float direct=smoothstep(-.37,.86,dot(n,sun));
+      light=vec3(.57,.53,.53)+vec3(.41,.399,.34)*direct;
+      light+=sky*vec3(.21,.16,.097)*(.31+.69*direct);
+      light+=vec3(.14,.10,.06)*max(0.,-n.z);
+      // Reflected light from the courtyard and a long, soft sky reflection
+      // down the cream enamel. The inside lip is in shade.
+      if(kind>.5&&kind<1.5&&part>4.5){
+        light+=vec3(.21,.18,.14)*smoothstep(.2,.98,n.z);
+      }
+      if(kind>1.5){
+        if(part<.5||part>3.5){
+          light+=vec3(.21,.22,.21)*pow(max(0.,dot(n,vec3(-.76,.65,0.))),13.);
+          light*=.88+.12*smoothstep(15.,55.,p.z);
+        }else if(part>1.5&&part<2.5)light*=.74;
+      }
+    }
+    vec3 color=(paint+.012*grain)*light;
+    color+=vec3(1.,.91,.71)*gloss*(.25*pow(spec,12.)+.78*pow(spec,65.));
+    color*=.79+.21*smoothstep(0.,18.,v_desk.z);
+    color+=vec3(.14,.17,.19)*pow(1.-nv,3.)*max(0.,n.z);
+    float ink=smoothstep(.025,.23,nv);
+    if(kind<2.5||part<2.5)ink=mix(.68,1.,ink);
+    return vec4(mix(vec3(.133,.067,.044),color,ink),1.);
+  }
+}%

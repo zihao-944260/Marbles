@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>放学别走 · 背面动作册</title>
+<style>
+*{box-sizing:border-box}body{background:#191727;color:#fff6dd;font-family:system-ui,sans-serif;margin:0}
+main{max-width:1230px;margin:0 auto;padding:22px 3vw}header,nav{display:flex;flex-wrap:wrap;gap:9px;align-items:center}
+header{justify-content:space-between}h1{font-size:clamp(20px,3.5vw,34px);margin:0;font-style:italic}em{color:#ffcd39}
+nav{margin:18px 0}button{cursor:pointer;min-height:40px;background:#373550;color:#fff6dd;border:2px solid #0a0814;border-radius:7px;font:bold 16px system-ui;padding:6px 14px}
+button[aria-pressed=true]{color:#151321;background:#ffd03e}button:hover{border-color:#fff3d0}#play{background:#d93049;color:white}
+section{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+figure{margin:0;background-color:var(--paper);border:3px solid #060610;border-radius:9px;overflow:hidden}
+canvas{display:block;width:100%;aspect-ratio:1;background:radial-gradient(#20192c22 1.3px,transparent 1.6px) 0 0/9px 9px}
+figcaption{font-weight:700;font-size:clamp(13px,1.4vw,17px);text-align:center;background:#100d1c;padding:5px}
+@media(max-width:700px){section{grid-template-columns:repeat(2,1fr)}button{font-size:14px;padding:4px 9px}}
+</style>
+<main>
+<header><h1>放学别走 <em> / </em> 背面动作册</h1><button id="play">暂停</button></header>
+<nav aria-label="动作"></nav>
+<section></section>
+</main>
+<script>
+const names='同桌小胖 后排眼镜仔 扎辫子的小花 调皮阿强 六年级学长 辣条小王子 汽水妹 集卡少年 隔壁班胖虎 老板家的儿子 足球小子 跳绳女孩 短跑健将 篮球队长 体育委员 村口二狗 隔壁小芳 放牛娃 城里来的表哥 孩子王'.split(' ');
+const poses='待机 瞄准 蓄力 弹指 紧张 吃惊 失落 欢呼'.split(' ');
+const files=[1,2,3,4].map(n=>'../../../assets/chapter'+n+'/backs.jpg');
+const canvases=names.map((name,i)=>{
+ const card=document.createElement('figure'),pic=document.createElement('canvas'),text=document.createElement('figcaption');
+ card.style.setProperty('--paper',['#ffce55','#ff9474','#72c8ff','#9edaae'][Math.floor(i/5)]);
+ pic.width=pic.height=192;text.textContent=(i+1).toString().padStart(2,'0')+'　'+name;
+ card.append(pic,text);document.querySelector('section').append(card);return pic.getContext('2d');
+});
+let pose=0,timer;
+const play=document.getElementById('play');
+const buttons=poses.map((name,i)=>{
+ const b=document.createElement('button');b.textContent=name;b.onclick=()=>{pause();draw(i)};
+ document.querySelector('nav').append(b);return b;
+});
+function pause(){clearInterval(timer);timer=0;play.textContent='连播'}
+function start(){timer=setInterval(()=>draw((pose+1)%8),850);play.textContent='暂停'}
+play.onclick=()=>timer?pause():start();
+const sheets=[];
+function draw(id){
+ pose=id;buttons.forEach((b,i)=>b.setAttribute('aria-pressed',i===pose));
+ canvases.forEach((ctx,i)=>{
+  const sheet=sheets[Math.floor(i/5)];if(!sheet)return;
+  ctx.clearRect(0,0,192,192);
+  ctx.drawImage(sheet,192*(pose%4),192*(2*(i%5)+Math.floor(pose/4)),192,192,0,0,192,192);
+ });
+}
+Promise.all(files.map(async(src,i)=>{
+ const img=new Image();img.src=src;await img.decode();
+ const c=document.createElement('canvas');c.width=img.width;c.height=img.height;
+ const g=c.getContext('2d');g.drawImage(img,0,0);
+ const pixels=g.getImageData(0,0,c.width,c.height),p=pixels.data;
+ for(let k=0;k<p.length;k+=4){
+  const bound=Math.max(p[k],p[k+2]);
+  if(p[k+1]-bound>120)p[k+3]=0;else p[k+1]=Math.min(p[k+1],bound+4);
+ }
+ g.putImageData(pixels,0,0);sheets[i]=c;
+})).then(()=>{draw(0);start()}).catch(()=>{play.textContent='请用本地预览服务器打开'});
+</script></html>

@@ -1,0 +1,36 @@
+CCEffect %{
+ techniques:
+ - passes:
+   - vert: yearbook-vs:vert
+     frag: yearbook-fs:frag
+     rasterizerState: { cullMode: none }
+     depthStencilState: { depthTest: false, depthWrite: false }
+     blendState:
+       targets:
+       - blend: true
+         blendSrc: src_alpha
+         blendDst: one_minus_src_alpha
+}%
+CCProgram yearbook-vs %{
+ precision highp float;
+ #include <builtin/uniforms/cc-global>
+ in vec3 a_position;
+ in vec2 a_texCoord;
+ out vec2 uv;
+ vec4 vert(){
+  uv=a_texCoord;
+  return cc_matViewProj*vec4(a_position,1.);
+ }
+}%
+CCProgram yearbook-fs %{
+ precision highp float;
+ in vec2 uv;
+ #pragma builtin(local)
+ layout(set = 2, binding = 12) uniform sampler2D cc_spriteTexture;
+ vec4 frag(){
+  vec3 rgb=texture(cc_spriteTexture,uv).rgb;
+  float green=rgb.g-max(rgb.r,rgb.b);
+  rgb.g=min(rgb.g,max(rgb.r,rgb.b)+.015);
+  return vec4(rgb,1.-smoothstep(.29,.54,green));
+ }
+}%

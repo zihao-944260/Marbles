@@ -1,0 +1,14 @@
+{
+  "ver": "1.2.0",
+  "importer": "directory",
+  "imported": true,
+  "uuid": "085aeae5-c8d8-4fa8-a4f3-e0c5ce6e9184",
+  "files": [],
+  "subMetas": {},
+  "userData": {
+    "isBundle": true,
+    "bundleName": "chapter4",
+    "priority": 5,
+    "bundleConfigID": "subpackage"
+  }
+}

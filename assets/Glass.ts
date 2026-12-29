@@ -4,7 +4,7 @@ import {R} from './Dynamics';
 import {stir} from './Current';
 
 // Shader design numbers are independent of acquisition order and saved progress.
-const designs:Record<string,number>={glass:0,green:1,milk:2,cat:3,rainbow:4,night:5,lava:6,dragon:7,ruby:8};
+const designs:Record<string,number>={melon:11,storm:10,orange:9,cyclone:1,glass:0,green:1,milk:2,cat:3,rainbow:4,night:5,lava:6,dragon:7,ruby:8};
 // Reuse the same indexed buffers across every marble in the scene.
 export class CoreMeshes {
  private meshes=new Map<string,Mesh>();

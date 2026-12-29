@@ -40,7 +40,7 @@ export function marbleCount(g:Graphics,label:Label,side:number,x:number,y:number
   cut(active?gold:paper,a,29,a+14,28,a+23,13,a+4,-6,a-10,-6,a+9,13);
  }
  for(let i=0;i<total;i++){
-  const u=90+i*166/(total-1);
+  const u=total===1?173:90+i*166/(total-1);
   dot(i<n?team:shadow,u,-30,12);
   if(i<n){dot(shine,u-1,-29,8);dot(paper,u-4,-25,3)}
  }

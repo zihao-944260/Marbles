@@ -1,0 +1,136 @@
+CCEffect %{
+  techniques:
+  - passes:
+    - vert: chapter-vs:vert
+      frag: chapter-fs:frag
+      rasterizerState: { cullMode: none }
+      depthStencilState: { depthTest: true, depthWrite: true }
+      blendState:
+        targets:
+        - blend: true
+          blendSrc: src_alpha
+          blendDst: one_minus_src_alpha
+      properties:
+        params: { value: [1,0,0,0] }
+}%
+CCProgram chapter-vs %{
+ precision highp float;
+ #include <builtin/uniforms/cc-global>
+ #include <builtin/uniforms/cc-local>
+ in vec3 a_position;
+ in vec3 a_normal;
+ in vec2 a_texCoord;
+ out vec3 localP;
+ out vec3 worldN;
+ out vec2 surface;
+ vec4 vert(){
+  localP=a_position;
+  worldN=mat3(cc_matWorldIT)*a_normal;
+  surface=a_texCoord;
+  return cc_matViewProj*cc_matWorld*vec4(a_position,1.);
+ }
+}%
+CCProgram chapter-fs %{
+ precision highp float;
+ in vec3 localP;
+ in vec3 worldN;
+ in vec2 surface;
+ uniform Detail {vec4 params;};
+ const vec3 ink=vec3(.102,.061,.106);
+ const vec3 cream=vec3(1.,.966,.803);
+ float fleck(vec3 p){
+  p=fract(p*.1031);
+  p+=dot(p,p.yzx+33.33);
+  return fract((p.x+p.y)*p.z);
+ }
+ vec4 frag(){
+  vec3 p=normalize(localP),n=normalize(worldN);
+  float id=surface.x;
+  float light=dot(n,normalize(vec3(-.56,.73,.57)));
+  float glint=dot(n,normalize(vec3(-.39,.54,.77)));
+  vec3 col=cream;
+  if(id<1.5){
+   if(n.z<0.)discard;
+   vec3 dark,mid,lit;
+   float line=0.;
+   float textureGrain=0.;
+   if(id<.5){
+    // Recessed channels and a staggered grain fixed to the orange panels.
+    float groove=min(min(abs(p.x),abs(p.y)),abs(abs(p.x)-.76*p.z*p.z)*.76);
+    line=1.-smoothstep(.019,.033,groove);
+    float arc=atan(p.z,p.x);
+    vec2 leather=vec2(arc*22.9183,p.y*25.);
+    leather.x+=.5*mod(floor(leather.y),2.);
+    vec2 bead=fract(leather)-.5;
+    float grain=(1.-smoothstep(.22,.48,length(bead)))*(.6-bead.y);
+    dark=vec3(.43,.065,.084);
+    mid=vec3(.89,.238,.046);
+    lit=vec3(1.,.505,.092);
+    textureGrain=grain;
+    light+=.07*grain;
+    lit+=vec3(.08,.16,.11)*grain;
+    mid+=vec3(.11,.14,.08)*grain;
+    light-=.24*(1.-smoothstep(.02,.057,groove));
+    light+=.1*(1.-smoothstep(.0,.015,abs(groove-.052)));
+   }else{
+    // Irregular axial stripes pinch at both ends of the rind.
+    float a=atan(p.z,p.x),b=p.y;
+    float noise=fleck(floor(p*56.));
+    float wave=11.*a+.32*sin(18.*b+a*4.)+.22*sin(38.*b-7.*a)+.25*sin(87.*b+5.*a);
+    float vein=cos(wave)+.24*sin(13.*a+9.*b)+.26*(noise-.5);
+    float band=smoothstep(.02,.38,vein);
+    float mottling=.055*sin(43.*a+5.*b)+.065*noise;
+    dark=mix(vec3(.06,.26,.16),vec3(.025,.115,.14),band);
+    mid=mix(vec3(.40,.69,.115),vec3(.036,.31,.175),band);
+    lit=mix(vec3(.77,.888,.245),vec3(.046,.47,.186),band);
+    mid+=mottling;lit+=mottling;
+    light+=.046*cos(wave);
+    line=smoothstep(.99,1.,abs(b));
+   }
+   // Cel shadows, printed dots on the terminator, and a narrow reflected-light band.
+   col=mix(dark,mid,smoothstep(-.055,.006,light));
+   col=mix(col,lit,smoothstep(.49,.55,light));
+   vec2 halftone=fract(mat2(.85,.52,-.52,.85)*gl_FragCoord.xy/5.)-.5;
+   float dotMask=1.-smoothstep(.14,.29,length(halftone));
+   col=mix(col,ink,.31*dotMask*(1.-smoothstep(.08,.38,light)));
+   if(id<.5){
+    // Matte leather catches light on the high points, unlike the waxy rind.
+    col*=.93+.07*light;
+    col+=vec3(.14,.095,.043)*smoothstep(.66,.82,light);
+    col=mix(col,cream,(.22+.52*textureGrain)*smoothstep(.92,.987,glint));
+    col+=vec3(.24,.10,.035)*smoothstep(.72,.93,-n.y);
+   }else{
+    col=mix(col,cream,.66*smoothstep(.974,.985,glint));
+    col=mix(col,cream,.88*smoothstep(.996,.999,glint));
+   }
+   col=mix(col,ink,line);
+   col+=vec3(.35,.28,.1)*(1.-smoothstep(.29,.39,n.z))*smoothstep(-.6,.2,n.x);
+   col=mix(ink,col,smoothstep(.235,.29,n.z));
+  }else if(id<3.5){
+   col=mix(vec3(.05,.18,.088),vec3(.58,.77,.12),smoothstep(-.1,.44,light));
+   if(id>2.5)col=mix(col,cream,.7*(1.-smoothstep(.01,.12,surface.y)));
+   if(abs(n.z)<.26)col=ink;
+  }else if(id<4.5){
+   float radius=length(localP.xy);
+   float slice=abs(sin(4.*atan(localP.y,localP.x)));
+   col=vec3(1.,.47,.035);
+   if(slice*radius<.044||radius<.10||radius>.59)col=cream;
+   if(radius>.65)col=vec3(.79,.086,.026);
+   if(radius>.79)col=vec3(1.,.77,.09);
+   if(radius>.853)col=ink;
+  }else if(id<5.5){
+   col=mix(vec3(.55,.075,.03),vec3(1.,.66,.11),smoothstep(.1,.23,light));
+   if(surface.y>.86)col=ink;
+  }else{
+   col=mix(vec3(.49,.78,.94),cream,smoothstep(.38,.44,light));
+   if(id>6.5)col=vec3(.16,.37,.62);
+   else{
+    if(localP.x<-.61)col=vec3(.91,.16,.08);
+    if(localP.x<-.73)col=cream;
+    float fold=(1.18-localP.x-2.18*surface.y)/1.82;
+    if(surface.y<.044||fold<.05||fold+surface.y>.978)col=ink;
+   }
+  }
+  return vec4(col,params.x);
+ }
+}%

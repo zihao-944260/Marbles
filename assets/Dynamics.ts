@@ -1,6 +1,6 @@
 // Coordinates and velocities are on the desk plane, in scene units and seconds.
 export const R=39, tick=1/240;
-export type Body={x:number,y:number,vx:number,vy:number,fall:number,rollX:number,rollY:number,spin:number};
+export type Body={red?:number,x:number,y:number,vx:number,vy:number,fall:number,rollX:number,rollY:number,spin:number};
 export type Contact=(a:Body,b:Body|null,v:number,x:number,y:number,kind?:Kind)=>void;
 export const speed=(b:Body)=>Math.hypot(b.vx,b.vy);
 export const crosswind=360;
@@ -11,7 +11,7 @@ export const driftRate=22;
 function drift(b:Body,dx:number,layout?:Prop[],balls?:Body[]){
  const x=b.x+dx,y=b.y;
  if(layout)for(const p of layout){
-  if(!p.fall&&clearance(p,{x,y})<R&&clearance(p,{x,y})<clearance(p,b))return;
+  if(!p.fall&&p.kind!=='puddle'&&clearance(p,{x,y})<R&&clearance(p,{x,y})<clearance(p,b))return;
  }
  if(balls)for(const a of balls){
   if(a===b||a.fall||(a.x-b.x)*dx<=0)continue;
@@ -35,7 +35,7 @@ export function advance(b:Body,h:number,wind=0,layout?:Prop[],balls?:Body[]){
  const v=speed(b);
  if(v){
   // Rolling resistance reaches rest in finite time, including the last slow turn.
-  const wet=layout?.some(p=>p.kind==='puddle'&&clearance(p,b)<0);
+  const wet=layout&&inPuddle(layout,b);
   const f=Math.max(0,1-h*(1.04+480/v)*(wet?.36:1));
   b.x+=b.vx*h*(1+f)/2;b.y+=b.vy*h*(1+f)/2;
   b.vx*=f;b.vy*=f;
@@ -61,12 +61,12 @@ export function rubber(b:Body,hit:Contact){
  b.spin+=.12*(b.vy*u-b.vx*w)/R;
  hit(b,null,v,b.x-u*R,b.y-w*R);
 }
-export function collide(a:Body,b:Body,heavy:Body|null,hit:Contact,defense=0){
+export function collide(a:Body,b:Body,heavy:Body|null,hit:Contact,defense=0,redDefense=0,steelMass=2.5,redMass=1,blueMass=1){
  let x=b.x-a.x,y=b.y-a.y;
  const d=Math.hypot(x,y);
  if(d>=2*R)return;
  x=d?x/d:1;y=d?y/d:0;
- const m=a===heavy?2.5:1,n=b===heavy?2.5:1;
+ const m=(a===heavy?steelMass:1)*(a.red?redMass:blueMass),n=(b===heavy?steelMass:1)*(b.red?redMass:blueMass);
  const push=(2*R-d)/(m+n);
  a.x-=push*x*n;a.y-=push*y*n;b.x+=push*x*m;b.y+=push*y*m;
  const va=a.vx*x+a.vy*y,vb=b.vx*x+b.vy*y,v=va-vb;
@@ -76,9 +76,8 @@ export function collide(a:Body,b:Body,heavy:Body|null,hit:Contact,defense=0){
  const slip=(a.vy-b.vy)*x-(a.vx-b.vx)*y+R*(a.spin+b.spin);
  const tangent=Math.max(-.055*impulse,Math.min(.055*impulse,slip/(3.5*(m+n))));
  const ix=x*impulse-y*tangent,iy=y*impulse+x*tangent;
- // 铁壁防守: own (blue, red===0) marbles absorb a reduced share of the impact.
- const da=defense&&((a as Body & {red?:number}).red??1)===0?1-defense:1;
- const db=defense&&((b as Body & {red?:number}).red??1)===0?1-defense:1;
+ const da=1-(a.red===0?defense:redDefense);
+ const db=1-(b.red===0?defense:redDefense);
  a.vx-=ix*n*da;a.vy-=iy*n*da;b.vx+=ix*m*db;b.vy+=iy*m*db;
  a.spin-=2.5*tangent*n/R*da;b.spin-=2.5*tangent*m/R*db;
  hit(va>=-vb?b:a,va>=-vb?a:b,v,(a.x+b.x)/2,(a.y+b.y)/2);
@@ -112,7 +111,7 @@ export function prop(kind:Kind,x:number,y:number,angle=0,count=3){
   kind==='eraser'?[38,92,38,.76,2.3,1230]:goods[kind];
  const c=Math.cos(angle),s=Math.sin(angle);
  return {kind,x,y,w,h,r,bounce,drag,count,c,s,mass,angle,vx:0,vy:0,omega:0,fall:0,
-  family:0,tier:0,z:0,tint:0,support:0,settling:false,
+  fastTop:false,family:0,tier:0,z:0,tint:0,support:0,settling:false,
   ex:Math.abs(c)*(w-r)+Math.abs(s)*(h-r)+r,ey:Math.abs(s)*(w-r)+Math.abs(c)*(h-r)+r};
 }
 export type Prop=ReturnType<typeof prop>;
@@ -121,6 +120,9 @@ export function clearance(p:Prop,b:Point){
  const dx=b.x-p.x,dy=b.y-p.y;
  return Math.hypot(Math.max(0,Math.abs(dx*p.c+dy*p.s)-p.w+p.r),
   Math.max(0,Math.abs(dy*p.c-dx*p.s)-p.h+p.r))-p.r;
+}
+export function inPuddle(layout:Prop[],b:Point){
+ return layout.some(p=>p.kind==='puddle'&&clearance(p,b)<0);
 }
 function valid(p:Prop,layout:Prop[],balls:Point[]){
  if(Math.abs(p.x)+p.ex>503||p.y-p.ey< -348||p.y+p.ey>364)return false;
@@ -175,7 +177,7 @@ function scatter(p:Prop,layout:Prop[],nx:number,ny:number,impulse:number){
  }
 }
 
-export function obstacles(b:Body,hit:Contact,layout:Prop[],heavy:Body|null=null){
+export function obstacles(b:Body,hit:Contact,layout:Prop[],heavy:Body|null=null,steelMass=2.5,redMass=1,blueMass=1){
  let touched=false;
  const length=layout.length;
  for(let i=0;i<length;i++){
@@ -192,7 +194,7 @@ export function obstacles(b:Body,hit:Contact,layout:Prop[],heavy:Body|null=null)
   else if(w-Math.abs(x)<h-Math.abs(y)){u=x<0?-1:1;d=Math.abs(x)-w}
   else {v=y<0?-1:1;d=Math.abs(y)-h}
   const nx=u*p.c-v*p.s,ny=u*p.s+v*p.c;
-  const m=b===heavy?2.5:1,inv=1/m+1/p.mass;
+  const m=(b===heavy?steelMass:1)*(b.red?redMass:blueMass),inv=1/m+1/p.mass;
   const push=(reach-d+.0002)/inv;
   b.x+=nx*push/m;b.y+=ny*push/m;
   p.x-=nx*push/p.mass;p.y-=ny*push/p.mass;
@@ -209,7 +211,7 @@ export function obstacles(b:Body,hit:Contact,layout:Prop[],heavy:Body|null=null)
   b.spin+=.10*spin/R;
   if(p.kind==='top'){
    // Transfer a bounded tangential impulse from the spinning rim.
-   const kick=Math.min(330,impulse*.36);
+   const kick=p.fastTop?Math.min(540,impulse*.56):Math.min(330,impulse*.36);
    b.vx-=ny*kick;b.vy+=nx*kick;
   }else if(p.w===p.r&&p.h===p.r)p.omega+=.24*spin/p.r;
   if(p.kind==='books'&&p.count>1&&impulse>940+120*(p.count-2))
@@ -283,7 +285,7 @@ function pair(a:Prop,b:Prop){
  return true;
 }
 
-export function resolve(balls:Body[],layout:Prop[],heavy:Body|null,hit:Contact,defense=0){
+export function resolve(balls:Body[],layout:Prop[],heavy:Body|null,hit:Contact,defense=0,redDefense=0,steelMass=2.5,redMass=1,blueMass=1){
  for(let pass=0;pass<24;pass++){
   let moved=false;
   for(let i=0;i<layout.length;i++){
@@ -299,9 +301,9 @@ export function resolve(balls:Body[],layout:Prop[],heavy:Body|null,hit:Contact,d
     const b=balls[j];if(b.fall)continue;
     const dx=a.x-b.x,dy=a.y-b.y;
     if(dx*dx+dy*dy>=(2*R-.001)**2)continue;
-    collide(a,b,heavy,hit,defense);moved=true;
+    collide(a,b,heavy,hit,defense,redDefense,steelMass,redMass,blueMass);moved=true;
    }
-   if(obstacles(a,hit,layout,heavy))moved=true;
+   if(obstacles(a,hit,layout,heavy,steelMass,redMass,blueMass))moved=true;
   }
   if(!moved)break;
  }
@@ -313,10 +315,10 @@ export function resolve(balls:Body[],layout:Prop[],heavy:Body|null,hit:Contact,d
 export const maxTeam=6,deskDepth=1500;
 const minTeam=3;
 // Project both centers onto the same image plane. The common focal length cancels.
-export function crowded(a:Point,b:Point){
- const da=deskDepth-.8*a.y-.6*R,db=deskDepth-.8*b.y-.6*R;
- const dx=a.x*db-b.x*da,dy=(.6*a.y-.8*R)*db-(.6*b.y-.8*R)*da;
- return Math.hypot(dx,dy)<(R+5)*(da+db);
+export function crowded(a:Point,b:Point,radius=R){
+ const da=deskDepth-.8*a.y-.6*radius,db=deskDepth-.8*b.y-.6*R;
+ const dx=a.x*db-b.x*da,dy=(.6*a.y-.8*radius)*db-(.6*b.y-.8*R)*da;
+ return Math.hypot(dx,dy)<(R+5)*da+(radius+5)*db;
 }
 // One item per neighbourhood. The compact layout leaves three clear ball columns.
 const inventory={
@@ -324,60 +326,113 @@ const inventory={
  court:['puddle','puddle','baton','cone','cone','tennis','tennis'],
  yard:['top','melon','cup','fan','melon','cup']
 } as const;
-function themedLayout(venue:Exclude<Venue,'classroom'>,random:()=>number,compact=false){
+function themedLayout(venue:Exclude<Venue,'classroom'>,random:()=>number,compact=false,stage=0){
+ const place=(kind:Kind,x:number,y:number,angle:number)=>{
+  const p=prop(kind,x,y,angle,1);
+  if(stage===12&&kind==='puddle'){
+   const scale=1.28;
+   p.w*=scale;p.h*=scale;p.r*=scale;p.ex*=scale;p.ey*=scale;
+  }
+  return p;
+ };
  const pockets=venue==='shop'?[[-245,0],[222,0],[-170,-248],[-170,248],[170,-248],[170,248],[-490,0],[0,0],[490,0]]:
-  venue==='court'?[[-330,0],[330,0],[0,0],[-170,-248],[170,248],[-170,248],[170,-248]]:
-  [[0,0],[-320,0],[320,0],[-170,255],[170,-248],[-170,-248]];
+  venue==='court'?[[-350,0],[350,0],[0,0],[-170,-248],[170,248],[-170,248],[170,-248]]:
+  [[0,0],[-340,0],[340,0],[0,-258],[340,258],[-340,-258],[-340,258],[340,-258]];
  const layout:Prop[]=[];
  const cells=Array.from({length:9},(_,i)=>[(i%3-1)*338,(Math.floor(i/3)-1)*236]);
- const kinds=inventory[venue];
+ const kinds:Kind[]=[...inventory[venue]];
+ if(venue==='yard'&&stage===18)kinds.push('melon','melon');
  let caps=0;
  for(let i=0;i<kinds.length;i++){
   const kind=kinds[i];
   let item:Prop|undefined;
   if(compact){
    const [x,y]=pockets[i];
-   item=prop(kind,x,y,0,1);
+   item=place(kind,x,y,0);
   }else{
    const [cx,cy]=cells.splice(kind==='top'?4:Math.floor(random()*cells.length),1)[0];
    if(kind==='top')item=prop(kind,0,0,0,1);
    else for(let trial=0;trial<48;trial++){
-    const q=prop(kind,cx+(random()-.5)*206,cy+(random()-.5)*138,(random()-.5)*1.35,1);
+    const q=place(kind,cx+(random()-.5)*206,cy+(random()-.5)*138,(random()-.5)*1.35);
     if(valid(q,layout,[])){item=q;break}
    }
    if(!item)return null;
   }
+  if(kind==='top')item.fastTop=stage===17;
   if(kind==='cap')item.tint=[0x1479ce,0xff9718,0xdb2856][caps++];
   layout.push(item);
  }
  return layout;
 }
-export function opening(previous:Prop[]=[],random=Math.random,venue:Venue='classroom'){
- const count=minTeam+Math.floor(random()*(maxTeam-minTeam+1));
+// Four columns leave three lanes for the largest team, plus a spare spot on the outer edge.
+function snackLayout(stage:number,random:()=>number,compact=false){
+ const kinds:Kind[]=[...inventory.shop];
+ if(stage===7)kinds.push('cap','cap','cap');
+ if(stage===9)kinds.push('chips','milk','biscuit');
+ const cells=Array.from({length:12},(_,i)=>[(i%4-1.5)*300,(Math.floor(i/4)-1)*254]);
+ const layout:Prop[]=[];
+ let caps=0;
+ for(const kind of kinds){
+  const [x,y]=cells.splice(compact?0:Math.floor(random()*cells.length),1)[0];
+  const offset=(d:number)=>compact?0:(random()-.5)*d;
+  const p=prop(kind,x+offset(38),y+offset(24),offset(.54),1);
+  if(layout.some(q=>Math.abs(p.x-q.x)<p.ex+q.ex+96&&Math.abs(p.y-q.y)<p.ey+q.ey+96))return null;
+  if(kind==='cap')p.tint=[0x1479ce,0xff9718,0xdb2856][caps++%3];
+  layout.push(p);
+ }
+ return layout;
+}
+export function opening(previous:Prop[]=[],random=Math.random,venue:Venue='classroom',fixed=0,extra=false,stage=0){
+ const dense=venue==='shop'&&(stage===7||stage===9);
+ const count=fixed||minTeam+Math.floor(random()*(maxTeam-minTeam+1));
+ const sizes=stage===14?[2,5]:stage===19?[1,4]:[count+Number(extra),count];
  // Leave extra depth between rows because the camera foreshortens the desk.
- for(let pass=0;pass<8;pass++){
-  const layout=venue!=='classroom'?themedLayout(venue,random):arrange([],previous,random);
+ const attempts=stage===18?40:stage===12?20:8;
+ for(let pass=0;pass<attempts;pass++){
+  const layout=dense?snackLayout(stage,random):venue!=='classroom'?themedLayout(venue,random,false,stage):arrange([],previous,random);
   if(!layout)continue;
   if(venue==='classroom'&&!['books','case','tape'].every(kind=>layout.some(p=>p.kind===kind)))continue;
-  const teams=[1,-1].map(sign=>{
-   const spots:Point[]=[];
-   for(let trial=0;trial<400&&spots.length<count;trial++){
+  const teams=[1,-1].map((sign,side)=>{
+   const spots:Point[]=[],goal=sizes[side];
+   for(let trial=0;trial<400&&spots.length<goal;trial++){
     const x=random()*1040-520,y=sign*(78+random()*288);
     if(y>306&&Math.abs(x)<130)continue;
     if(spots.some(p=>Math.hypot(x-p.x,y-p.y)<96||crowded(p,{x,y})))continue;
     if(layout.some(p=>clearance(p,{x,y})<R+24||
+     (stage===18&&p.kind==='melon'&&y<p.y&&crowded(p,{x,y},p.r))||
      (p.kind==='books'&&clearance(p,{x,y:y+42})<R+14)))continue;
     spots.push({x,y});
    }
    return spots;
   });
-  if(teams.every(team=>team.length===count))return {layout,teams};
+  if(teams.every((team,i)=>team.length===sizes[i]))return {layout,teams};
  }
  // Bounded fallback for repeatedly crowded layouts, with two clear rows per team.
- const layout=venue!=='classroom'?themedLayout(venue,random,true):[prop('eraser',-563,0),prop('eraser',563,0),prop('books',-310,0),
+ if(venue==='yard'){
+  const layout=themedLayout(venue,random,true,stage);
+  // Four clear lanes around the three columns of large objects, including the bonus ball.
+  const lanes=[-170,170,-505,505];
+  const teams=sizes.map((size,side)=>Array.from({length:size},(_,i)=>({
+   x:lanes[i%4],y:(side?-1:1)*(i<4?145:350)
+  })));
+  return {layout,teams};
+ }
+ if(venue==='court'){
+  const layout=themedLayout(venue,random,true,stage);
+  const rows=[[-350,165],[350,165],[0,165],[-480,355],[480,355],[-300,355],[300,355]];
+  const teams=sizes.map((size,side)=>rows.slice(0,size).map(([x,y])=>({x,y:side?-y:y})));
+  return {layout,teams};
+ }
+ if(dense||(venue==='shop'&&extra)){
+  const layout=snackLayout(stage,random,true);
+  const teams=[1,-1].map((sign,side)=>Array.from({length:sizes[side]},(_,i)=>
+   i===6?{x:562,y:sign*126}:{x:(i%3-1)*300,y:sign*(i<3?143:327)}));
+  return {layout,teams};
+ }
+ const layout=venue!=='classroom'?themedLayout(venue,random,true,stage):[prop('eraser',-563,0),prop('eraser',563,0),prop('books',-310,0),
   prop('case',42,0),prop('tape',370,0)];
- const teams=[1,-1].map(sign=>Array.from({length:count},(_,i)=>({
-  x:(i%3-1)*340+(random()-.5)*56,y:sign*((i<3?172:360)+random()*4)
+ const teams=[1,-1].map((sign,side)=>Array.from({length:sizes[side]},(_,i)=>({
+  x:extra?(i%4-1.5)*284:(i%3-1)*340+(random()-.5)*56,y:sign*((i<(extra?4:3)?172:360)+random()*4)
  })));
  return {layout,teams};
 }

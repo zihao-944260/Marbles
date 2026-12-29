@@ -31,6 +31,7 @@ function save(name){
  for(let i=0;i<data.length;i++)data[i]*=.84/peak;
  execFileSync('ffmpeg',['-loglevel','error','-y','-f','f32le','-ar',String(rate),'-ac','1','-i','-','-b:a','64k',path.join(root,name+'.mp3')],{input:Buffer.from(data.buffer)});
 }
+if(!process.argv.includes("--story-only")){
 // Two close glass resonances, a very short tick and the hollow wood underneath.
 for(let i=0;i<3;i++){
  start(.16+i*.065);
@@ -102,3 +103,92 @@ mix(.08,t=>{
 });
 for(let i=0;i<16;i++)air(.13,.04,.87,.042,.004,.22+i*.049);
 save('sweep');
+// The short wash of a marble cutting through a shallow puddle.
+seed=177;
+start(.34);
+air(.84,.082,.89,.057,.003);
+air(1.4,.018,.23,.039,.005);
+for(let i=0;i<22;i++){
+ const d=.012+.18*((i+.4*rnd())/22)**1.5;
+ tone(1260+860*rnd(),(.09+.05*rnd())*(1-3*d),.011,-315,d);
+ air(.26,.16,.98,.008,.001,d);
+}
+save('splash');
+// Courtyard contacts. Independent seed keeps these reproducible in isolation.
+seed=284;
+start(.39);
+tone(1190,.48,.061,28);tone(2673,.31,.079,54);tone(3610,.09,.037);
+tone(632,.23,.032,97);air(.43,.12,.78,.009);
+for(let i=0;i<5;i++)tone(714+310*rnd(),.052,.013,-144,.045+i*.017);
+save('enamel');
+start(.23);
+tone(164,.62,.046,57);tone(309,.22,.038,96);tone(516,.16,.017,44);
+air(.98,.013,.35,.021);air(.45,.17,.83,.004);
+save('rind');
+start(.26);
+tone(574,.33,.022,75);tone(1186,.18,.013,155);
+air(.74,.10,.58,.027);air(.47,.17,.96,.042,.006,.017);
+for(let i=0;i<6;i++)air(.25,.22,.94,.009,.001,.015+.014*i+.005*rnd());
+save('palm');
+start(.39);
+tone(486,.69,.038,120);tone(1440,.28,.031,202);air(.82,.11,.93,.008);
+for(let i=0;i<7;i++){
+ const d=.02+.026*i+.002*i*i;
+ tone(950-57*i,.115*(1-i/7),.015,112,d);
+ air(.17*(1-i/7),.06,.57,.014,.001,d);
+}
+save('wood-spin');
+}
+// Cinematic cues. Run node tools/sound.cjs --story-only to leave gameplay clips untouched.
+seed=1279;
+start(1.84);
+for(const at of [0,.26,.52,.78]){
+ for(const [hz,gain] of [[812,.45],[826,.23],[1956,.22],[3165,.12],[4350,.052]])
+  tone(hz,gain,.34,14,at);
+ air(.47,.18,.87,.012,.001,at);
+}
+save('school-bell');
+start(.55);
+for(let i=0;i<18;i++)air(.4+.25*rnd(),.19,.98,.028,.002,.012+i*.018+.007*rnd());
+air(.78,.016,.45,.135,.056);
+tone(262,.22,.06,80,.29);
+save('paper-snap');
+start(.42);
+tone(102,.95,.062,117);tone(212,.55,.055,40);tone(740,.18,.027,20);
+air(1.46,.03,.78,.024);air(.48,.12,.89,.02,.003,.058);
+tone(152,.26,.052,70,.073);
+save('stamp');
+// A quick pass with a falling pitch and the flutter of a paper wing.
+start(.89);
+let lo=0,hi=0;
+mix(0,t=>{
+ const n=rnd(),p=t/.89;
+ lo+=.021*(n-lo);hi+=(.08+.44*Math.sin(Math.PI*p)**2)*(n-hi);
+ return Math.exp(-((p-.46)**2)*24)*((hi-lo)*(.88+.12*Math.sin(118*t))+.08*Math.sin(tau*(628*t-246*t*t)));
+});
+save('glide');
+start(.83);
+tone(1380,.36,.09,280);tone(2424,.16,.06,176);tone(334,.74,.036,204);
+air(1.1,.06,.98,.016);air(.56,.29,.98,.19,.013);
+for(let i=0;i<44;i++)tone(900+560*rnd(),.095,.01,-460,.046+.012*i+.005*rnd());
+save('cap-pop');
+start(.97);
+air(1.4,.01,.37,.137,.019);air(.64,.12,.99,.23,.01);
+for(let i=0;i<65;i++){
+ const at=.034+.72*((i+.32*rnd())/65)**1.55;
+ tone(920+590*rnd(),.18*(1-at),.023,-238,at);air(.34,.16,.98,.013,.001,at);
+}
+save('puddle');
+start(.51);
+for(const [delay,gain] of [[0,1],[.084,.21],[.138,.1]]){
+ tone(119,.97*gain,.086,68,delay);tone(183,.45*gain,.068,118,delay);
+ tone(362,.31*gain,.042,72,delay);air(1.6*gain,.03,.58,.018,.002,delay);
+}
+save('dribble');
+start(.77);
+for(const [at,g] of [[0,1],[.47,.4]]){
+ tone(84,.96*g,.113,87,at);tone(216,.37*g,.065,34,at);tone(411,.18*g,.047,88,at);
+ air(1.06*g,.019,.37,.041,.002,at);
+}
+for(let i=0;i<12;i++)air(.24,.12,.85,.035,.001,.49+i*.017);
+save('melon-thud');

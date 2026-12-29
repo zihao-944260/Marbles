@@ -37,8 +37,13 @@ export function turnBanner(g:Graphics,labels:Label[],match:Match,top:number,
 
  let message:Notice=eventAge<1.7?notice:null;
  if(patrolling)message=['老师巡视','禁用技能 · 力度上限 60%'];
- else if(wind)message=[wind>0?'横风向右':'横风向左','剩余 '+match.windyRounds+' 回合'];
+ else if(wind&&!sweating&&!message)message=[wind>0?'横风向右':'横风向左',match.stage===13?'持续整场':'剩余 '+match.windyRounds+' 回合'];
  else if(sweating)message=['手心出汗',strength===null?'看准力度松手':'看准松手 · 力度 '+strength+'%'];
+ if(!message&&match.stage===17)message=['疯狂陀螺','当心高速反弹'];
+ if(!message&&match.stage===19)message=['双重强化','力度 +15% · 减伤 12%'];
+ if(!message&&match.stage===20)message=['越战越勇','对手力度 +'+Math.round((match.redPower-1)*100)+'%'];
+ if(!message&&match.stage===8)message=['小心撞桌','每两回合一次'];
+ if(!message&&match.stage===3)message=['老师来了','本关双方禁用技能'];
  tag.node.active=detail.node.active=!!message&&!result;
  if(!tag.node.active)return;
  const accent=wind?ice:sweating?gold:patrolling?gold:mint;

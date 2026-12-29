@@ -1,5 +1,9 @@
+import {RivalTalk} from './RivalLines';
+import {rageFire} from './ComicScene';
+import {characters} from './Characters';
+import {loadBacks,loadPortraits,loadCast,loadScenery,venueBundle} from './ChapterAssets';
 import {Glass,CoreMeshes} from './Glass';
-import {Progression} from './Progression';
+import {Progression,seniorSlot,chapter,chapters,chapterIndex} from './Progression';
 import {FaceOff} from './FaceOff';
 import {marbleCount,skillTile,skillX,skillY} from './ComicControls';
 import {turnBanner,Notice} from './TurnBanner';
@@ -8,7 +12,7 @@ import {drawSweep} from './Sweep';
 import {drawWipe,wipingPlayer} from './Wipe';
 import {wipeDuration} from './Incidents';
 import {drawLoan,hand,lenders,lendPose} from './Loan';
-import {loanFlight,contacts,releaseAt,sweepProps,sweepDuration} from './Incidents';
+import {loanFlight,contacts,releaseAt,sweepBatch,sweepProps,sweepDuration} from './Incidents';
 import {drawDeskImpact} from './DeskImpact';
 import {drawCrosswind} from './Crosswind';
 import {Events,Incident,bump,deskKick,chooseLender,loanSpot,sweatFactor} from './Incidents';
@@ -21,7 +25,7 @@ import { _decorator, Component, Quat, Node, Camera, Rect, MeshRenderer, Material
  Texture2D, primitives, utils, Vec3, Vec4, Layers, view, ResolutionPolicy, Graphics, Color, UITransform, Label, input, Input, EventTouch, sys } from 'cc';
 declare const wx: {getMenuButtonBoundingClientRect?:()=>{left:number},getWindowInfo?:()=>{windowWidth:number}};
 import {Acting,Motion,Pose,duelDuration,duelBeat,sweepTime,challenger,flyIn,faceOffDuration} from './Acting';
-import {Body,advance,clearance,resolve,opening,maxTeam,deskDepth,slide,movingProps,bookColor,Prop,R,tick,speed} from './Dynamics';
+import {Venue,Body,advance,inPuddle,resolve,opening,maxTeam,deskDepth,slide,movingProps,bookColor,Prop,R,tick,speed} from './Dynamics';
 const {ccclass}=_decorator;
 const W=1672,H=941,F=1310,D=deskDepth,mid=W/2,cy=H/2;
 // Project the painted desk onto an inclined plane. Units along its length and width are equal.
@@ -42,7 +46,7 @@ function cut(p:number[]){
   if(i<0)break;ids.splice(i,1);
  }return tri;
 }
-type Ball=Body & {red:number,ball:Node,shade:Node,glass:Glass,rotation:Quat,flash:number,dustDistance:number,drift:number};
+type Ball=Body & {red:number,ball:Node,shade:Node,glass:Glass,rotation:Quat,flash:number,dustDistance:number,waterDistance:number,drift:number};
 const pull=184,dead=12;
 const trailCapacity=36,impactCapacity=28;
 @ccclass('Marbles')
@@ -62,6 +66,14 @@ export class Marbles extends Component{
  private loanWord:Label;
  private swish:Label;
  private sweepAge=0;
+ private swept:Prop[]=[];
+ private stageTag:Label;
+ private speech:Label;
+ private talk=new RivalTalk();
+ private slow=0;
+ private slowed=false;
+ private speechUntil=0;
+ private sizes=[0,0];
  private bumpTime=-10;
  private bumpSide=1;
  private displacement=0;
@@ -72,6 +84,21 @@ export class Marbles extends Component{
  private supplies:MeshRenderer[]=[];
  private models=new Map<string,ReturnType<typeof utils.createMesh>>();
  private propPaint:Material[]=[];
+ private yard:Material;
+ private yardShadow:Material;
+ private deskPaint:Material;
+ private daylight=new Vec4();
+ private summer=new Vec4(247,636,0,-1);
+ private topAngle=0;
+ private tilt=new Quat();
+ private cups:{prop:Prop,tea:Vec4,vx:number,vy:number}[]=[];
+ private sports:Material;
+ private sportsShadow:Material;
+ private water=new Vec4();
+ private courtRegistration=new Vec4(233,640,0,1);
+ private rollingProps=new Map<Prop,{x:number,y:number,angle:number,rotation:Quat}>();
+ private readonly wakes=['wakeA','wakeB','wakeC'];
+ private wakeIndex=0;
  private normal=new Vec3(0,-.8,-.6);
  private sender=-1;
  private duel:ReturnType<typeof toss>;
@@ -82,6 +109,8 @@ export class Marbles extends Component{
  private faceOff:FaceOff;
  private arenaUI:Node[]=[];
  private coverActors:((m:Motion)=>void)[]=[];
+ private rivalSlot:number=seniorSlot;
+ private rivalSheets=new Map<number,Texture2D>();
  private actors:((m:Motion)=>void)[]=[];
  private audience:((m:Motion)=>void)[]=[];
  private redShift=0;
@@ -121,11 +150,64 @@ export class Marbles extends Component{
  start(){
   this.sound.load(this.node);
   this.fitScreen();
-  resources.load(['Inked','Glass'],EffectAsset,(err,effects)=>{if(err)throw err;this.ink=effects[0];
-   resources.load('atlas/texture',Texture2D,(err,atlas)=>{if(err)throw err;this.atlas=atlas;
-    resources.load('room/texture',Texture2D,(err,room)=>{if(err)throw err;resources.load(['actors/texture','back/texture','fans/texture','teacher/texture','incidents/texture','throws/texture','shop/texture','court/texture','yard/texture'],Texture2D,(error,textures)=>{
-     if(error)throw error;this.init(room,textures,effects[1])
-    })})})})
+  resources.load(['Inked','Glass','Court','Courtyard','Yearbook'],EffectAsset,(err,effects)=>{if(err)throw err;this.ink=effects[0];
+   resources.load(['atlas/texture','room/texture'],Texture2D,(err,[atlas,room])=>{
+    if(err)throw err;
+    this.atlas=atlas;
+    this.sports=new Material();this.sports.initialize({effectAsset:effects[2]});
+    this.sportsShadow=new Material();this.sportsShadow.initialize({effectAsset:effects[2],technique:1});
+    this.yard=new Material();this.yard.initialize({effectAsset:effects[3]});
+    this.yardShadow=new Material();this.yardShadow.initialize({effectAsset:effects[3],technique:1});
+    this.init(room,effects[1],effects[4]);
+   });
+  });
+ }
+ private backgrounds=new Map<Venue,Texture2D>();
+ private sceneryJobs=new Map<Venue,Promise<void>>();
+ private backs=new Map<number,Texture2D>();
+ private async prepareBacks(group:number){
+  if(this.backs.has(group))return;
+  const sheet=await loadBacks(group);
+  if(this.isValid)this.backs.set(group,sheet);
+ }
+ private faces:Texture2D;
+ private async portraitSheet(group:number){
+  if(!group){await this.prepareCast();return this.faces}
+  if(!this.rivalSheets.has(group)){
+   const sheet=await loadPortraits(chapters[group].venue);
+   if(this.isValid&&!this.rivalSheets.has(group)){
+    this.rivalSheets.set(group,sheet);this.registerEyes(sheet,group);
+   }
+  }
+  return this.rivalSheets.get(group);
+ }
+ private registerEyes(sheet:Texture2D,group:number){
+  const venue=chapters[group].venue;
+  const centers=venue==='court'?[.47,.53,.50,.46,.413]:venue==='yard'?[.47,.44,.47,.45,.42]:[];
+  this.faceOff?.addEyes(sheet,group*seniorSlot+1,centers);
+ }
+ private prepareScenery(venue:Venue){
+  if(this.backgrounds.has(venue))return Promise.resolve();
+  const pending=this.sceneryJobs.get(venue);
+  if(pending)return pending;
+  const job=loadScenery(venue).then(([image,rivals,surfaces])=>{
+   if(!this.isValid)return;
+   const group=chapters.findIndex(c=>c.venue===venue);
+   if(rivals&&!this.rivalSheets.has(group)){
+    this.rivalSheets.set(group,rivals);
+    this.registerEyes(rivals,group);
+   }
+   if(venue==='court')this.sports.setProperty('mainTexture',image);
+   if(venue==='yard'){
+    this.yard.setProperty('mainTexture',image);
+    this.yard.setProperty('surfaces',surfaces);
+   }
+   this.backgrounds.set(venue,image);
+  });
+  this.sceneryJobs.set(venue,job);
+  const clear=()=>this.sceneryJobs.delete(venue);
+  job.then(clear,clear);
+  return job;
  }
  private material(tex:Texture2D,mode=0,red=0){
   const m=new Material();m.initialize({effectAsset:this.ink,technique:mode>=2&&mode<4?1:0});
@@ -148,26 +230,78 @@ export class Marbles extends Component{
   let l=n.addComponent(Label);l.fontSize=size;l.lineHeight=size+6;l.isBold=true;l.enableOutline=true;l.outlineWidth=5;l.outlineColor=new Color(24,14,18);return l
  }
  // A cel pivots about the waist. The desk depth hides the cropped bottom edge.
- private cel(name:string,tex:Texture2D,rows:number,start:number,stride:number,x:number,y:number,size:number,d:number,badge=-1){
+ private cel(name:string,tex:Texture2D,rows:number,start:number,stride:number,x:number,y:number,size:number,d:number,badge=-1,rival=false){
   const mat=this.material(tex,4);
   const n=this.plane(name,mat,size/2,size/2);
-  let frame=-1;
+  const rear=name==='Blue player',player=name==='Blue challenger'||name==='Blue mood';
+  let frame=-1,current=tex;
   return (m:Motion)=>{
-   const id=start+m.pose*stride;
-   if(id!==frame){mat.setProperty('params',new Vec4(badge<0?4:5,id,rows,Math.max(badge,0)));frame=id}
+   const role=rear?this.match.character:rival?this.rivalSlot:player?this.progress.character:0;
+   const group=role?chapterIndex(role):0;
+   const useBack=rear&&role>0;
+   const texture=useBack?this.backs.get(group):group?this.rivalSheets.get(group):tex;
+   if(!texture){n.active=false;return}
+   if(name==='Blue challenger')n.active=true;
+   if(current!==texture){
+    current=texture;frame=-1;
+    mat.setProperty('mainTexture',texture);
+   }
+   // Front sheet 0 starts with the hero. Every new rear sheet starts at the first opponent.
+   const local=useBack||group?(role-1)%seniorSlot:role;
+   const id=(role?local*8:start)+m.pose*stride;
+   if(id!==frame){mat.setProperty('params',new Vec4(badge<0?4:5,id,useBack||group?seniorSlot*2:rows,Math.max(badge,0)));frame=id}
    const angle=m.angle*Math.PI/180;
-   const arm=badge<0?size*.33:0;
-   this.place(n,x+m.x-arm*Math.sin(angle),y+m.y+arm*(1-Math.cos(angle)),d);
+   // Keep the head behind the near rim, but show shoulders and lifted arms on the smaller cels.
+   const scale=useBack ? .74 : 1;
+   const arm=badge<0?size*scale*(useBack ? .45 : .33):0;
+   let anchorY=y+m.y;
+   if(useBack){
+    // A raised arm pulls the shoulder up. Keep the hem below the viewport even at full tilt.
+    const hem=this.height/2+cy-arm+75*Math.abs(Math.sin(angle));
+    anchorY=Math.max(hem,anchorY-46);
+   }
    n.angle=m.angle;
+   this.place(n,x+m.x-arm*Math.sin(angle),anchorY+arm*(1-Math.cos(angle)),d,scale);
    if(name==='Blue challenger')n.setScale(-d/F,d/F,1);
   }
  }
- private init(room:Texture2D,textures:Texture2D[],glassEffect:EffectAsset){
+ private players:Node[]=[];
+ private castJob:Promise<void>;
+ private prepareCast(){
+  if(!this.castJob)this.castJob=loadCast().then(({faces,fans,teacher,incidents,gestures})=>{
+   if(!this.isValid)return;
+   this.faces=faces;
+   // Two rows per character, followed by the player’s rear poses.
+   const rows=(seniorSlot+2)*2;
+   const coverStart=this.root.children.length;
+   this.coverActors=[this.cel('Blue challenger',faces,rows,0,1,305,462,558,710),
+    this.cel('Red challenger',faces,rows,0,1,1367,462,558,710,-1,true)];
+   this.portraits=this.root.children.slice(coverStart);
+   const fieldStart=this.root.children.length;
+   const blue=this.cel('Blue player',faces,rows,(seniorSlot+1)*8,1,836,902,345,380);
+   const red=this.cel('Red player',faces,rows,0,1,838,198,214,2150,-1,true);
+   const badgeStart=this.root.children.length;
+   const badgeB=this.cel('Blue mood',faces,rows,0,1,90,81,154,300,0);
+   const badgeR=this.cel('Red mood',faces,rows,0,1,1582,81,154,300,1,true);
+   this.arenaUI.push(...this.root.children.slice(badgeStart));
+   this.actors=[blue,red,badgeB,badgeR];
+   this.audience=lenders.map(({x,y,size},i)=>this.cel('Classmate '+i,fans,4,i,4,x,y,size,2400+i*45));
+   this.players=this.root.children.slice(fieldStart);
+   for(const n of this.players)n.active=false;
+   this.faceOff=new FaceOff(this.node,faces,gestures);
+   this.rivalSheets.forEach((sheet,group)=>this.registerEyes(sheet,group));
+   this.teacher=new Teacher(this.node,teacher,incidents);
+   this.cover();
+  }).catch(error=>{this.castJob=null;throw error});
+  return this.castJob;
+ }
+ private init(room:Texture2D,glassEffect:EffectAsset,yearbook:EffectAsset){
+  this.backgrounds.set('classroom',room);
   this.root=new Node('Classroom 3D');this.root.parent=this.node.scene;
   const camera=new Node('Table camera');camera.parent=this.root;
   const cam=camera.addComponent(Camera);this.lens=cam;cam.visibility=Layers.Enum.DEFAULT;cam.near=10;cam.far=5000;cam.priority=0;
   cam.fov=360/Math.PI*Math.atan(cy/F);
-  const wood=this.material(room,-2);
+  const wood=this.deskPaint=this.material(room,-2);
   // The table and backdrop share one painting. Only the camera's visible crop changes.
   this.scenery=this.material(room,-1);
   this.panorama=this.plane('Classroom panorama',this.scenery,mid,cy);
@@ -188,20 +322,7 @@ export class Marbles extends Component{
    front.push((x-mid)*depth/F,(cy-y)*depth/F,-depth)
   }
   this.mesh('Apron',wood,front,[92/W,809/H,1580/W,809/H,1580/W,871/H,92/W,871/H],[0,1,2,0,2,3]).parent=this.table;
-  const [faces,back,fans,,,gestures]=textures;
-  const coverStart=this.root.children.length;
-  this.coverActors=[this.cel('Blue challenger',faces,4,8,1,305,462,558,710),
-   this.cel('Red challenger',faces,4,0,1,1367,462,558,710)];
-  this.portraits=this.root.children.slice(coverStart);
   const fieldStart=this.root.children.length;
-  const blue=this.cel('Blue player',back,2,0,1,836,902,345,380);
-  const red=this.cel('Red player',faces,4,0,1,838,198,214,2150);
-  const badgeStart=this.root.children.length;
-  const badgeB=this.cel('Blue mood',faces,4,8,1,90,81,154,300,0);
-  const badgeR=this.cel('Red mood',faces,4,0,1,1582,81,154,300,1);
-  this.arenaUI=this.root.children.slice(badgeStart);
-  this.actors=[blue,red,badgeB,badgeR];
-  this.audience=lenders.map(({x,y,size},i)=>this.cel('Classmate '+i,fans,4,i,4,x,y,size,2400+i*45));
   // Near desk edge covers the audience waistlines as they lean over it.
   const deskLip=[220,325,288,319,341,294,416,295,421,283,724,283,724,448,220,448];
   const freezerLip=[145,267,329,267,330,319,379,348,420,283,724,283,724,448,145,448];
@@ -234,22 +355,23 @@ export class Marbles extends Component{
   this.buttons=skillX.map(x=>{
    const l=this.label(x,skillY,29);l.isItalic=true;l.outlineWidth=2;return l;
   });
+  this.stageTag=this.label(180,187,23);this.stageTag.isItalic=true;
+  this.speech=this.label(1170,183,27);this.speech.enableOutline=false;
   this.callout=this.label(1110,83,40);this.callout.node.angle=6;
   this.title=this.label(mid,383,104);this.title.isItalic=true;this.title.outlineWidth=9;
   this.summary=this.label(mid,477,33);
   this.replay=this.label(mid,587,43);this.replay.string='再来一局';this.replay.outlineWidth=0;this.replay.color=new Color(53,26,16);
   const hud=this.node.children.slice(hudStart);
   this.arenaUI.push(...hud.filter(n=>n!==overlay));
-  this.faceOff=new FaceOff(this.node,faces,gestures);
   const sphere=utils.createMesh(primitives.sphere(R,{segments:40}));
   const shadow=this.material(this.atlas,2);
-  for(let i=0;i<maxTeam*2;i++){
-   const red=+(i>=maxTeam);
+  for(let i=0;i<(maxTeam+1)*2;i++){
+   const red=+(i>maxTeam);
    let ball=new Node(red?'Ruby':'Lagoon');ball.parent=this.root;
    let renderer=ball.addComponent(MeshRenderer);renderer.mesh=sphere;
    const surface=new Glass(glassEffect,room,false,renderer,this.cores);
    this.pool.push({ball,shade:this.plane('Contact shadow',shadow,2.4*R,2.4*R),x:0,y:0,vx:0,vy:0,red,glass:surface,fall:0,
-    rotation:new Quat(),rollX:0,rollY:0,spin:0,flash:0,dustDistance:0,drift:0});
+    rotation:new Quat(),rollX:0,rollY:0,spin:0,flash:0,dustDistance:0,waterDistance:-1,drift:0});
   }
   const field=this.root.children.slice(fieldStart);
   // Preserve the menu visibility list before grouping the moving parts.
@@ -257,62 +379,118 @@ export class Marbles extends Component{
   // Pool outside the menu visibility group so hidden puffs stay hidden.
   for(let i=0;i<trailCapacity+impactCapacity;i++){
    const mat=this.material(this.atlas,3.25);
-   const node=this.plane('Chalk dust',mat,1,1);node.parent=this.table;node.active=false;
-   this.chalk.push({node,mat,params:new Vec4(3.25,0,0,0),born:0,x:0,y:0,size:0,opacity:0,dx:0,dy:0,life:0,lift:0});
+   const node=this.plane('Table particle',mat,1,1);node.parent=this.table;node.active=false;
+   this.particles.push({node,mat,params:new Vec4(3.25,0,0,0),born:0,x:0,y:0,size:0,opacity:0,dx:0,dy:0,life:0,lift:0});
   }
   const show=(home:boolean)=>{
    for(const n of this.portraits)n.active=home;
    for(const n of field)n.active=!home;
+   for(const n of this.players)n.active=!home;
    lips[0].active=!home&&this.menu.venue==='classroom';
    lips[1].active=!home&&this.menu.venue==='shop';
    for(const n of hud)n.active=!home;
-   if(home)this.progress.leave();
+   if(home)this.g.clear();
    this.reset(home);
   };
-  this.menu=new Menu(this.node,this.sound,show,(x,y)=>this.gameHit(x,y),key=>this.gameClick(key),this.progress,glassEffect,room,this.cores,sphere,venue=>{
-   const environment={classroom:room,shop:textures[6],court:textures[7],yard:textures[8]}[venue];
+  this.menu=new Menu(this.node,this.sound,show,(x,y)=>this.gameHit(x,y),key=>this.gameClick(key),this.progress,glassEffect,room,this.cores,sphere,this.backgrounds,venue=>{
+   const environment=this.backgrounds.get(venue);
    // Painted left/right endpoints of the back and front rims (2043 x 770).
    const rims=venue==='court'?new Vec4(677,1356,425,1608):
     venue==='yard'?new Vec4(648,1344,419,1579):new Vec4();
-   const vertical=venue==='court'?new Vec4(233,640,0,0):
-    venue==='yard'?new Vec4(247,636,0,0):new Vec4(0,0,venue==='shop'?11:0,0);
+   const vertical=venue==='court'?this.courtRegistration:
+    venue==='yard'?this.summer:new Vec4(0,0,venue==='shop'?11:0,0);
    for(const mat of [wood,this.scenery]){
     mat.setProperty('mainTexture',environment);
     mat.setProperty('rims',rims);
     mat.setProperty('registration',vertical);
    }
    for(const b of this.pool)b.glass.setEnvironment(environment);
-  });
-  this.teacher=new Teacher(this.node,textures[3],textures[4]);
+  },async venue=>{
+   const selected=this.progress.character;
+   const group=selected?chapterIndex(selected):0;
+   await Promise.all([this.prepareScenery(venue),this.prepareCast(),
+    selected?this.prepareBacks(group):null,
+    group&&chapters[group].venue!==venue?this.portraitSheet(group):null]);
+  },yearbook,group=>this.portraitSheet(group),()=>this.match);
   show(true);this.cover();this.ready=true;
+  // Let the menu render before requesting the two match bundles.
+  this.scheduleOnce(()=>{
+   this.prepareCast().catch(error=>console.warn('Character preload failed',error));
+   if(this.progress.character>seniorSlot)this.portraitSheet(chapterIndex(this.progress.character)).catch(error=>console.warn('Portrait unavailable',error));
+   if(this.progress.resumable)this.preloadNextChapter();
+  },0);
   input.on(Input.EventType.TOUCH_START,this.press,this);input.on(Input.EventType.TOUCH_MOVE,this.move,this);
   input.on(Input.EventType.TOUCH_END,this.release,this);input.on(Input.EventType.TOUCH_CANCEL,this.cancel,this);
  }
  onDestroy(){input.off(Input.EventType.TOUCH_START,this.press,this);
 input.off(Input.EventType.TOUCH_MOVE,this.move,this);
 input.off(Input.EventType.TOUCH_END,this.release,this);
-input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();this.pool.forEach(b=>b.glass.destroy());this.menu?.destroy();this.cores.destroy();this.chalk.forEach(p=>p.mat.destroy());this.models.forEach(mesh=>mesh.destroy());this.propPaint.forEach(mat=>mat.destroy())}
+input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();this.yard?.destroy();this.yardShadow?.destroy();this.sports?.destroy();this.sportsShadow?.destroy();this.pool.forEach(b=>b.glass.destroy());this.menu?.destroy();this.cores.destroy();this.particles.forEach(p=>p.mat.destroy());this.models.forEach(mesh=>mesh.destroy());this.propPaint.forEach(mat=>mat.destroy())}
+ private preloadNextChapter(){
+  const {group,stage}=this.progress,next=chapters[group+1];
+  if(next&&stage>=(group+1)*seniorSlot-1)
+   venueBundle(next.venue).catch(error=>console.warn(next.title+'预加载失败',error));
+ }
  private reset(home=false){
+  // Keep the same character through the end animation even after finish() increments wins.
+  const run=this.progress,stage=run.active&&!home?run.stage:0;
+  this.talk=new RivalTalk();this.slow=0;this.slowed=false;this.speechUntil=0;this.swept=[];
+  this.rivalSlot=stage||seniorSlot;
+  if(stage)this.preloadNextChapter();
+  // A resumed final can lack the middle chapters. Never block the match on the group photo.
+  if(stage===chapter.length)for(let i=1;i<chapters.length-1;i++)
+   this.portraitSheet(i).catch(error=>console.warn('Optional class photo unavailable',error));
+  this.faceOff?.setRival(this.rivalSlot,home?0:run.character);
   this.menu.setAim();
   const previous=this.match.layout;
   this.sweepAge=0;this.swish.node.active=this.loanWord.node.active=this.wipeWord.node.active=false;
   this.sound.reset();this.bumpTime=-10;this.shiftDesk(0);this.bang.node.active=false;
-  this.teacher.reset();this.events.reset(this.menu.venue!=='classroom');this.disturbance=false;this.noticeTime=-10;this.notice=null;this.borrowed=null;
-  for(const puff of this.chalk)puff.node.active=false;
+  this.teacher?.reset();this.disturbance=false;this.noticeTime=-10;this.notice=null;this.borrowed=null;
+  for(const puff of this.particles)puff.node.active=false;
   this.cast=null;this.skill=0;this.fired=this.impactTime=-10;
   this.acting=new Acting();this.remainder=0;this.moving=false;
-  this.touch=-1;this.heavy=null;this.magnetSaves=0;this.events.friendly=this.progress.active?this.progress.friendly:0;this.duel=home?null:toss();
-  this.match=new Match(this.duel?.first,this.progress.active?{...this.progress.levels}:{},this.progress.active?(this.progress.special?.018:Math.max(.025,.12-this.progress.wins*.008)):.078);this.ai=null;this.aimTime=-1;this.turnTime=this.t;this.hit=-1;this.power=0;this.picked=null;
-  const start=home?null:opening(previous,Math.random,this.menu.venue);
+  this.touch=-1;this.heavy=null;this.events.friendly=this.progress.active?this.progress.friendly:0;this.duel=home?null:toss();
+  this.match=new Match(this.duel?.first,stage?{...run.levels}:{},stage?run.level.accuracy:.078,stage,Math.random,home?0:run.character);
+  this.events.reset(this.menu.venue!=='classroom',stage,!!this.match.boosts.support);
+  this.ai=null;this.aimTime=-1;this.turnTime=this.t;this.hit=-1;this.power=0;this.picked=null;
+  const start=home?null:opening(previous,Math.random,this.menu.venue,stage?run.level.count:0,!!this.match.boosts.extra,stage);
+  if(start)this.sizes=start.teams.map(team=>team.length);
   this.match.layout=start?start.layout:previous;
+  this.rollingProps.clear();
+  this.cups=[];
+  if(start&&this.menu.venue==='yard'){
+   this.topAngle=0;this.daylight.y=0;
+   // Place the cut half where a tall whole melon would hide the most marbles.
+   const melons=start.layout.filter(p=>p.kind==='melon');
+   const overlap=(p:Prop)=>{
+    const a=screen(world(p.x,p.y,p.r));
+    let occlusion=0;
+    for(const team of start.teams)for(const b of team){
+     if(b.y>=p.y)continue;
+     const q=screen(world(b.x,b.y,R));
+     occlusion+=Math.max(0,a.k*p.r+q.k*R-Math.hypot(a.x-q.x,a.y-q.y));
+    }
+    return occlusion;
+   };
+   melons.sort((a,b)=>overlap(a)-overlap(b)||a.y-b.y);
+   for(const melon of melons.slice(0,-1))melon.tint=1;
+   for(const prop of start.layout)if(prop.kind==='cup')
+    this.cups.push({prop,tea:new Vec4(prop.x,prop.y,-5,0),vx:0,vy:0});
+  }
+  if(start&&this.menu.venue==='court'){
+   const p=start.layout.find(item=>item.kind==='puddle');
+   this.water.set(p.w,p.h,p.r,this.t);
+   for(const key of this.wakes)this.sports.setProperty(key,new Vec4(0,0,-1,0));
+   this.wakeIndex=0;
+  }
   this.balls=[];
   this.pool.forEach((b,i)=>{
-   const slot=i%maxTeam;
+   const slot=i%(maxTeam+1);
    const pos=start?.teams[b.red][slot];
    b.ball.active=b.shade.active=home?slot<3:!!pos;
    if(!b.ball.active)return;
    this.balls.push(b);
-   Object.assign(b,pos,{vx:0,vy:0,fall:0,rollX:0,rollY:0,spin:0,flash:0,dustDistance:0,drift:0});
+   Object.assign(b,pos,{vx:0,vy:0,fall:0,rollX:0,rollY:0,spin:0,flash:0,dustDistance:0,waterDistance:-1,drift:0});
    // The local Y axis of the shadow follows the slope of the playing surface.
    b.shade.setRotationFromEuler(home?0:-Math.atan2(.8,.6)*180/Math.PI,0,0);
    b.glass.setDesign(b.red?'ruby':this.progress.equipped);b.glass.reset(slot);
@@ -320,6 +498,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   });
   if(home)for(const model of this.supplies)model.node.active=false;
   else {
+   if(this.menu.venue==='yard')this.updateYard(0,true);
    this.drawSupplies();
    this.focusX=this.balls.reduce((x,b)=>!b.red&&Math.abs(b.x)>Math.abs(x)?b.x:x,0);
    this.duelTime=0;
@@ -338,27 +517,52 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    const p=this.match.layout[i];
    if(p.fall>=.34)continue;
    const count=p.kind==='books'?p.count:1;
-   Quat.fromAxisAngle(this.delta,this.normal,p.kind==='top'?this.t*5:p.angle);
+   if(p.kind==='top')this.orientTop();
+   else Quat.fromAxisAngle(this.delta,this.normal,p.angle);
    const k=1-p.fall*1.8;
    for(let j=-1;j<count;j++){
     const shadow=j<0;
     if(shadow&&(p.fall||p.kind==='puddle'))continue;
-    const tint=shadow?0:p.kind==='books'?p.tint||bookColor(count,j):p.kind==='cap'?p.tint:p.kind==='eraser'?(i?0xd24438:0x524e95):0;
+    const tint=p.kind==='melon'?p.tint:shadow?0:p.kind==='books'?p.tint||bookColor(count,j):p.kind==='cap'?p.tint:p.kind==='eraser'?(i?0xd24438:0x524e95):0;
     const model=this.supplyModel(index++,p,shadow,tint);
     if(!shadow&&p.kind==='top')this.spinningTop=model.node;
-    const pos=world(p.x,p.y,shadow?0:p.z+j*27);
+    const rolling=!shadow&&this.rolls(p);
+    const pos=world(p.x,p.y,shadow?0:p.z+j*27+(rolling?p.r*k:0));
     pos.y-=p.fall*p.fall*3100;
-    model.node.setPosition(pos);model.node.setRotation(shadow&&p.w===p.r&&p.h===p.r&&p.kind!=='tape'?Quat.IDENTITY:this.delta);model.node.setScale(k,k,k);
+    const roundShadow=shadow&&p.kind!=='cup'&&p.w===p.r&&p.h===p.r&&p.kind!=='tape';
+    model.node.setPosition(pos);
+    model.node.setRotation(rolling?this.rollSphere(p):roundShadow?Quat.IDENTITY:this.delta);
+    model.node.setScale(k,k,k);
    }
   }
   for(;index<this.supplies.length;index++)this.supplies[index].node.active=false;
  }
+ private rolls(p:Prop){return p.kind==='tennis'||(p.kind==='melon'&&p.tint===1)}
+ // Rotation is visual only. Its origin is the centre of the sphere,
+ // independent of the planar spin used to resolve contact impulses.
+ private rollSphere(p:Prop){
+  let state=this.rollingProps.get(p);
+  if(!state){
+   state={x:p.x,y:p.y,angle:p.angle,rotation:this.delta.clone()};
+   this.rollingProps.set(p,state);
+  }
+  const x=(p.x-state.x)/p.r,y=(p.y-state.y)/p.r,spin=p.angle-state.angle;
+  const axis=this.axis.set(y,.6*x-.8*spin,-.8*x-.6*spin);
+  const angle=axis.length();
+  if(angle){
+   Quat.fromAxisAngle(this.delta,axis.normalize(),angle);
+   Quat.multiply(state.rotation,this.delta,state.rotation);Quat.normalize(state.rotation,state.rotation);
+   state.x=p.x;state.y=p.y;state.angle=p.angle;
+  }
+  return state.rotation;
+ }
  private supplyModel(index:number,p:Prop,shadow:boolean,tint:number){
-  const key=p.kind+':'+tint+':'+shadow;
+  const key=p.kind+':'+tint+':'+shadow+':'+p.w;
   let mesh=this.models.get(key);
   if(!mesh){
    const local={...p,x:0,y:0,c:1,s:0,count:1,tint};
-   mesh=utils.createMesh(schoolSupplies((x,y,z)=>world(x,y,z).add3f(0,0,D),[local],shadow));
+   const origin=!shadow&&this.rolls(p)?p.r:0;
+   mesh=utils.createMesh(schoolSupplies((x,y,z)=>world(x,y,z-origin).add3f(0,0,D),[local],shadow));
    this.models.set(key,mesh);
   }
   let model=this.supplies[index];
@@ -368,6 +572,12 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   }
   model.node.active=true;
   if(model.mesh!==mesh)model.mesh=mesh;
+  const venue=this.menu.venue;
+  if(venue==='court'||venue==='yard'){
+   const paint=venue==='yard'?(shadow?this.yardShadow:this.yard):(shadow?this.sportsShadow:this.sports);
+   if(model.getSharedMaterial(0)!==paint)model.setSharedMaterial(paint,0);
+   return model;
+  }
   const slot=shadow?1:0;
   if(!this.propPaint[slot]){
    const mat=this.material(this.atlas,shadow?2:0);
@@ -379,7 +589,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
  private point(e:EventTouch){let p=e.getUILocation();return {x:p.x-this.extra,y:H-p.y+(this.height-H)/2}}
  private gameHit(x:number,y:number):GameButton{
   if(this.match.result)return Math.abs(x-mid+(y-587)*.36)<185&&Math.abs(y-587)<55?'again':null;
-  if(this.wiping||this.borrowed||this.moving||this.match.side||this.match.patrolling)return null;
+  if(this.wiping||this.borrowed||this.moving||this.match.side||this.match.skillsLocked)return null;
   if(Math.abs(x-skillX[0])<77&&Math.abs(y-skillY)<80&&this.match.rageReady(0,Skill.Fire))return 'fire';
   if(Math.abs(x-skillX[1])<77&&Math.abs(y-skillY)<80&&this.match.rageReady(0,Skill.Steel))return 'steel';
   return null;
@@ -387,18 +597,21 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
  private gameClick(key:GameButton){
   if(key==='reset'||key==='again'){
    if(this.progress.active){
-    if(key==='reset'||this.progress.phase==='ended')this.progress.start();
-    else if(this.progress.phase==='choice'){this.menu.showUpgrades();return}
+    if(this.progress.phase==='battle')this.menu.confirmRetry();
+    else if(this.progress.phase==='choice')this.menu.showUpgrades();
+    else if(this.progress.phase==='retry')this.menu.showChapter();
+    else this.menu.showReport();
+    return;
    }
    this.reset();return;
   }
-  if(this.match.patrolling)return;
+  if(this.match.skillsLocked)return;
   const p=key==='fire'?Skill.Fire:Skill.Steel;
   this.power=this.power===p?0:p;
  }
  private press(e:EventTouch){
   this.sound.startMusic();
-  if(this.touch!==-1||this.teacher.active)return;
+  if(this.touch!==-1||this.teacher?.active)return;
   if(this.duelTime>=0){this.duelTime=duelDuration;return}
   let {x,y}=this.point(e);
   if(this.menu.press(e.getID(),x,y))return;
@@ -436,7 +649,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   // Invert the perspective derivative at the centre of the selected marble.
   const a=screen(world(b.x,b.y,R));
   const y=this.dy/(.6+.8*(a.y-cy)/F),x=this.dx-.8*(a.x-mid)*y/F;
-  const q=this.charge(),v=maxSpeed[this.power]*(this.progress.active&&!b.red?this.progress.power:1)*this.match.limit*q*(.55+.45*q);
+  const q=this.charge(),v=maxSpeed[this.power]*(b.red?this.match.redPower:this.match.power(this.balls.filter(v=>!v.red&&!v.fall).length,this.power,q))*this.match.limit*q*(.55+.45*q);
   const k=v/(Math.hypot(x,y)||1);
   return {vx:x*k,vy:y*k};
  }
@@ -456,7 +669,8 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   this.menu.setAim();this.launch(b);
  }
  private launch(b:Ball){
-  if(!this.match.use(this.power,b))return;
+  if(!this.match.use(this.power,b,this.balls))return;
+  this.slowed=false;
   this.cast=this.power?b:null;this.skill=this.power;this.fired=this.t;this.impactTime=-10;
   Object.assign(b,this.velocity(b));this.moving=true;b.dustDistance=0;
   this.sound.launch(this.power,this.charge());
@@ -485,19 +699,48 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   if(this.t-this.aimTime>=this.ai.releaseDelay)this.launch(b);
  }
  private heavy:Ball=null;
- private magnetSaves=0;
- private chalk:{node:Node,mat:Material,params:Vec4,born:number,x:number,y:number,
+
+ private particles:{node:Node,mat:Material,params:Vec4,born:number,x:number,y:number,
   dx:number,dy:number,size:number,life:number,opacity:number,lift:number}[]=[];
- private chalkIndex=0;
+ private trailIndex=0;
  private impactIndex=0;
- // Both teams disturb the same chalk. Sample by distance in the fixed-step
- // simulation, then let each patch drift independently of the moving ball.
+ // Sample by travel distance at the fixed physics rate, even on slow frames.
+ private disturbWater(b:Ball){
+  const v=speed(b);
+  if(v<100||!inPuddle(this.match.layout,b)){b.waterDistance=-1;return}
+  if(b.waterDistance<0){
+   this.sound.splash(this.t,Math.min(1,v/1400));
+   b.waterDistance=0;
+   this.spray(b.x,b.y,b.vx,b.vy,v);
+  }
+  b.waterDistance+=v*tick;
+  if(b.waterDistance>=62){
+   b.waterDistance-=62;
+   this.spray(b.x,b.y,b.vx,b.vy,v);
+  }
+ }
+ // Leave each wave at its point of origin. Droplets use the existing
+ // particle pool and retain their own trajectory after the ball exits.
+ private spray(x:number,y:number,vx:number,vy:number,v:number){
+  const strength=Math.min(1,v/1600),born=this.t-this.remainder;
+  this.sports.setProperty(this.wakes[this.wakeIndex++%this.wakes.length],new Vec4(x,y,born,.45+.55*strength));
+  for(let j=0;j<2+Math.round(4*strength);j++){
+   const i=this.trailIndex++,p=this.particles[i%trailCapacity];
+   const k=.5+.5*Math.sin(i*2.39),sign=i%2?1:-1;
+   const a=Math.atan2(vy,vx)+sign*(1.12+.82*k);
+   const distance=(49+54*strength)*(.76+.54*k);
+   p.x=x;p.y=y;p.dx=Math.cos(a)*distance;p.dy=Math.sin(a)*distance;
+   p.born=born;p.life=.19+.14*k;p.lift=(19+44*strength)*(1.23-.57*k);
+   p.opacity=.96;p.size=4+3*k;
+   p.params.x=3;p.node.angle=-Math.cos(a)*36;p.node.active=true;
+  }
+ }
  private shedChalk(b:Ball){
   const v=speed(b);
   if(v<420)return;
   b.dustDistance+=v*tick;
   if(b.dustDistance<24)return;
-  const i=this.chalkIndex++,p=this.chalk[i%trailCapacity];
+  const i=this.trailIndex++,p=this.particles[i%trailCapacity];
   const size=.5+.5*Math.sin(i*2.39),side=Math.sin(i*4.13+.3);
   const strength=Math.min(1,(v-420)/970);
   b.dustDistance-=26+7*Math.sin(i*1.75);
@@ -509,7 +752,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   p.born=this.t-this.remainder;
   p.life=.14+.075*strength+.035*size;
   p.size=(33+23*size)*(.65+.35*strength);
-  p.params.y=i%31;
+  p.params.x=3.25;p.params.y=i%31;
   p.node.angle=side*18;
   p.node.active=true;
  }
@@ -523,7 +766,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   const normal=Math.atan2(b.y-y,b.x-x);
   const reach=37+169*power;
   for(let j=0;j<count;j++){
-   const i=this.impactIndex++,p=this.chalk[trailCapacity+i%impactCapacity];
+   const i=this.impactIndex++,p=this.particles[trailCapacity+i%impactCapacity];
    // Start along the two tangents, then fan out with unequal heights.
    const side=j%2?1:-1;
    const spread=(Math.floor(j/2)*.618034+.5)%1-.5;
@@ -536,20 +779,21 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    p.size=(17+21*power)*(.72+.56*seed);
    p.life=.21+.16*power+.06*seed;
    p.opacity=.76+.21*seed;
-   p.params.y=i%31;p.node.angle=side*(15+seed*39);
+   p.params.x=3.25;p.params.y=i%31;p.node.angle=side*(15+seed*39);
    p.node.active=true;
   }
  }
- private drawChalk(){
-  for(const p of this.chalk){
+ private drawParticles(){
+  for(const p of this.particles){
    if(!p.node.active)continue;
    const age=Math.max(0,(this.t-p.born)/p.life);
    if(age>=1){p.node.active=false;continue}
-   const travel=p.lift?1-(1-age)**3:age;
-   const height=p.lift?R*(1-age)+4*p.lift*age*(1-age):15+age*20;
-   const scale=p.size*(p.lift?.74+.8*travel:.8+.55*age);
+   const drop=p.params.x===3;
+   const travel=drop?age:p.lift?1-(1-age)**3:age;
+   const height=p.lift?(drop?5:R)*(1-age)+4*p.lift*age*(1-age):15+age*20;
+   const scale=p.size*(drop?1-age*.39:p.lift?.74+.8*travel:.8+.55*age);
    p.node.setPosition(world(p.x+travel*p.dx,p.y+travel*p.dy,height));
-   p.node.setScale(scale,scale*.82,1);
+   p.node.setScale(scale,scale*(drop?1.27:.82),1);
    p.params.z=age;
    p.params.w=p.opacity*(1-age*age)*Math.min(1,age*15);
    p.mat.setProperty('params',p.params);
@@ -558,8 +802,11 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
  private contact=(victim:Ball,other:Ball|null,v:number,x:number,y:number,kind?:string)=>{
   if(v>35){victim.dustDistance=0;if(other)other.dustDistance=0}
   if(v<35)return;
-  this.splashChalk(victim,other,v,x,y);
+  if(kind==='top')this.daylight.y=Math.max(this.daylight.y,Math.min(1,v/1200));
+  if(this.menu.venue!=='court')this.splashChalk(victim,other,v,x,y);
+  else if(inPuddle(this.match.layout,{x,y}))this.spray(x,y,victim.vx,victim.vy,v);
   this.match.impact(victim,other,v);
+  if(other&&this.skill===Skill.Fire&&this.cast===other)this.match.blast(other,victim,this.balls);
   this.sound.contact(v,!other,kind);
   const p=screen(world(x,y,R)),strength=Math.min(1,v/1350);
   if(this.cast&&(victim===this.cast||other===this.cast)&&this.t-this.impactTime>.24){
@@ -575,7 +822,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   // The broom only carries props. Skip collision resolution so it cannot push marbles.
   if(this.sweeping){
    this.sweepAge+=tick;
-   sweepProps(this.match.layout,this.sweepAge,tick);
+   sweepProps(this.swept,this.sweepAge,tick);
    this.moving=this.sweepAge<sweepDuration;
    return;
   }
@@ -586,8 +833,16 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    if(b.fall>=.42)continue;
    const out=b.fall,oldX=b.x,resting=wind&&!out&&!b.vx&&!b.vy;
    advance(b,tick,wind,this.match.layout,this.balls);
-   if(!b.fall)this.shedChalk(b);
-   if(!out&&b.fall&&!this.rescue(b)){dropped=true;this.sound.drop(this.t);this.acting.drop(b.red,this.t,b.x)}
+   if(!b.fall){
+    if(this.menu.venue==='court')this.disturbWater(b);
+    else this.shedChalk(b);
+   }
+   if(!out&&b.fall&&!this.rescue(b)){
+    this.match.lost(b.red);dropped=true;this.sound.drop(this.t);this.acting.drop(b.red,this.t,b.x);
+    if(!idle&&!this.disturbance&&!this.slowed&&this.match.dramaticDrop(b,!this.balls.some(v=>v.red&&!v.fall))){
+     this.slow=.44;this.slowed=true;
+    }
+   }
 
    // World-space angular velocity = table normal cross rolling velocity / radius.
    b.drift=resting?(b.x-oldX)/tick:0;
@@ -611,21 +866,19 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    }
    return;
   }
-  resolve(this.balls,this.match.layout,this.heavy,this.contact,this.progress.active?this.progress.shield:0);
+  resolve(this.balls,this.match.layout,this.heavy,this.contact,this.match.blueDefense,this.match.redDefense,this.match.steelMass(this.match.side),this.match.redMass,this.match.blueMass);
   this.moving=movingProps(this.match.layout)||this.balls.some(b=>b.fall?b.fall<.42:speed(b)>0||b.rollX!==0||b.rollY!==0);
  }
- // 磁铁体质: the first own marbles about to fall off are pulled back into play.
+ // Return a rescued marble inside the rim before counting any drops or rage.
  private rescue(b:Ball){
-  const total=this.progress.active?this.progress.saves:0;
-  if(b.red||b.fall<=0||this.magnetSaves>=total)return false;
-  this.magnetSaves++;
+  if(b.fall<=0||!this.match.rescue(b.red,!this.balls.some(v=>v.red===b.red&&!v.fall)))return false;
   b.fall=0;
   const inset=10;
   if(b.y>480-inset)b.y=480-inset;else if(b.y<-442+inset)b.y=-442+inset;
   const halfW=600+.036*(b.y+442)-inset;
   if(b.x>halfW)b.x=halfW;else if(b.x<-halfW)b.x=-halfW;
   b.vx=b.vy=b.rollX=b.rollY=0;
-  this.notice=['磁铁体质','弹珠被救了回来'];this.noticeTime=this.t;
+  this.notice=[b.red?(this.match.card||'小花救球'):'救回一颗','弹珠被救了回来'];this.noticeTime=this.t;
   this.sound.bounce(0);
   return true;
  }
@@ -699,28 +952,31 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   const ring=(x:number,y:number,r:number,c:Color,w=4)=>{g.strokeColor=c;g.lineWidth=w;g.circle(x-mid,cy-y,r);g.stroke()};
   const dot=(x:number,y:number,r:number,c:Color)=>{g.fillColor=c;g.circle(x-mid,cy-y,r);g.fill()};
   const white=new Color(255,252,218),gold=new Color(255,216,45),black=new Color(31,19,22);
-  if(this.menu.venue==='court'&&this.moving){
-   for(const b of this.balls){
-    const v=speed(b);
-    if(b.fall||v<120||!this.match.layout.some(p=>p.kind==='puddle'&&clearance(p,b)<0))continue;
-    for(let i=0;i<8;i++){
-     const u=(this.t*4+i*.367)%1,side=(i%2?1:-1)*(29+u*45);
-     const x=b.x-(b.vx*u*86+b.vy*side)/v,y=b.y+(b.vx*side-b.vy*u*86)/v;
-     const q=screen(world(x,y,6+Math.sin(u*Math.PI)*51));
-     dot(q.x,q.y,(6-3*u)*q.k,new Color(190,246,255,245*(1-u)));
-    }
-   }
+  const {side,result,skillsLocked:patrol,stage}=this.match;
+  this.stageTag.node.active=!!stage&&!result;
+  this.speech.node.active=!result&&this.menu.modal!=='comic'&&this.t<this.speechUntil;
+  const bubble=()=>{
+   const x=1155-mid,y=cy-206;
+   g.fillColor=black;g.roundRect(x-202,y-35,404,70,22);g.fill();
+   g.fillColor=white;g.roundRect(x-197,y-30,394,60,19);g.fill();
+   g.moveTo(x-185,y+13);g.lineTo(x-226,y+20);g.lineTo(x-191,y-12);g.fill();
+   this.speech.color=black;this.speech.node.setPosition(x,y);
   }
-  const {side,result,patrolling:patrol}=this.match;
+  if(this.speech.node.active&&!result)bubble();
+  if(stage&&!result){
+   this.stageTag.string=stage+'/'+chapter.length+'  '+chapter[stage-1].name+'  ·  '+this.progress.lives+' 次机会';
+   this.stageTag.color=gold;
+  }
   this.counts.forEach((l,i)=>{
    const n=this.balls.filter(b=>b.red===i&&!b.fall).length;
-   marbleCount(g,l,i,i?1582-mid-this.redShift:90-mid,cy-81,n,this.balls.length/2,!result&&side===i,382-(i?this.redShift:0));
+   marbleCount(g,l,i,i?1582-mid-this.redShift:90-mid,cy-81,n,this.sizes[i],!result&&side===i,382-(i?this.redShift:0));
   });
   // 怒气值：显示在双方头像下方，满了才能使用烈焰弹/重铁弹。
   this.rageWords.forEach((l,i)=>{
    l.node.active=!result;
    if(result)return;
    const v=this.match.rage[i],gain=this.match.lastGain[i];
+   if(v>=rageFull&&!this.match.skillsLocked)rageFire(g,(i?1582-this.redShift:90)-mid,cy-61,this.t,48);
    const k=i?Math.max(.68,Math.min(1,(382-this.redShift)/382)):1;
    const x=i?1582-this.redShift-103*k:193,y=146,w=132,h=11;
    g.lineWidth=3;g.strokeColor=black;g.roundRect(x-mid-w/2,cy-y-h/2,w,h,h/2);g.stroke();
@@ -762,9 +1018,12 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   if(result){
    this.bang.node.active=false;this.burst.node.active=false;
    this.summary.fontSize=this.progress.active?25:33;
-   this.replay.string=this.progress.active?(this.progress.phase==='choice'?'选择强化':'再挑战'):'再来一局';
+   const p=this.progress;
+   this.replay.string=p.active?(p.phase==='choice'?p.bossWon?'传说强化':'选择强化':p.phase==='retry'?'重试本关':'查看战绩'):'再来一局';
    this.summary.string='剩余弹珠    蓝方 '+this.counts[0].string+'   :   '+this.counts[1].string+' 红方';
-   if(this.progress.active)this.summary.string=this.progress.wins+' 连胜 · 最高 '+this.progress.best+(this.progress.reward?' · 获得 '+this.progress.reward:result==='draw'?' · 平局，挑战结束':result==='red'?' · 挑战结束':' · 挑战继续');
+   if(p.active)this.summary.string=p.phase==='choice'&&p.bossWon?p.clearedTitle+'通关 · '+p.prize+'已入盒':p.phase==='ended'?'机会用尽 · 止步第 '+stage+' 关':
+    (result==='draw'?'平局不扣机会':result==='red'?'失去一次机会':'通过第 '+stage+' 关')+' · 剩余 '+p.lives+' 次';
+   if(p.active&&p.newClassmate&&result==='blue')this.summary.string+=' · 解锁 '+chapter[p.newClassmate-1].rival;
    finish(g,this.title,this.summary,this.replay,result,this.t-this.turnTime,this.width,this.height,this.menu.depth('again'));
    return;
   }
@@ -786,10 +1045,10 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
     const copy=this.match.layout.map(p=>({...p}));
     const preview=[ghost];
     let dist=0,next=R+58,stop=false,bank=false;
-    const touch=()=>{stop=true};
-    for(let i=0;i<960&&!stop&&speed(ghost)>0&&dist<(this.progress.active?this.progress.aim:480);i++){
+    const touch=(_:Body,other:Body|null,v:number)=>{if(!stop&&!bank&&!other&&v>=35)this.match.rebound(ghost);stop=true};
+    for(let i=0;i<960&&!stop&&speed(ghost)>0&&dist<this.match.aim;i++){
      advance(ghost,tick,this.match.wind,copy);if(ghost.fall)break;
-     slide(copy);resolve(preview,copy,this.power===Skill.Steel?ghost:null,touch);
+     slide(copy);resolve(preview,copy,this.power===Skill.Steel?ghost:null,touch,0,0,this.match.steelMass(ghost.red),this.match.redMass,this.match.blueMass);
      if(stop&&!bank){
       const bounce=screen(world(ghost.x,ghost.y,R));
       ring(bounce.x,bounce.y,11,gold,4);
@@ -802,7 +1061,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
      const p=screen(world(ghost.x,ghost.y,R));
      if(stop){ring(p.x,p.y,R*p.k,new Color(255,255,240,225),5);break}
      if(dist>=next){
-      const size=8-3*dist/(this.progress.active?this.progress.aim:480);
+      const size=8-3*dist/this.match.aim;
       dot(p.x,p.y,size+2.5,black);dot(p.x,p.y,size,bank?gold:q>.7?tint:white);next+=29/p.k;
      }
     }
@@ -858,10 +1117,18 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
  }
  private cover(){
   const t=this.menu.homeTime;
-  this.coverActors.forEach((draw,i)=>draw(challenger(i,t,this.extra)));
+  const intro=this.menu.modal==='intro';
+  this.rivalSlot=intro?this.progress.opponentSlot:seniorSlot;
+  if(intro){
+   this.coverActors[0]({pose:Pose.Idle,x:-2500-this.extra,y:0,angle:0});
+   const entrance=challenger(1,t,this.extra);
+   this.coverActors[1]({pose:this.progress.special&&this.progress.stage!==20?Pose.Windup:Pose.Idle,
+    x:-104+entrance.x,y:-27+entrance.y,angle:entrance.angle});
+  }else this.coverActors.forEach((draw,i)=>draw(challenger(i,t,this.extra)));
   const spots=[[267,718,79],[164,792,38],[334,814,26],[1405,718,79],[1508,792,38],[1338,814,26]];
   for(let i=0;i<6;i++){
    const b=this.balls[i], [x,y,r]=spots[i];
+   b.ball.active=b.shade.active=!intro;
    if(!b.red)b.glass.setDesign(this.progress.equipped);
    b.glass.showcase(t,i);
    const size=r*490/(R*F);
@@ -872,10 +1139,24 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    b.shade.setScale(r*534/(R*F),.48*r*534/(R*F),1);
   }
  }
+ private giveBall(spot:NonNullable<ReturnType<typeof loanSpot>>,support=false){
+  this.noticeTime=this.t;
+  this.sender=chooseLender(lenders.length,this.sender);
+  const b=this.borrowed=spot.ball as Ball;
+  Object.assign(b,spot.pos,{vx:0,vy:0,rollX:0,rollY:0,spin:0,flash:0,dustDistance:0,waterDistance:-1,drift:0});
+  b.glass.reset(this.balls.indexOf(b));
+  Quat.identity(b.rotation);
+  this.notice=support?['同伴支援',(b.red?'红方':'蓝方')+'补回一颗弹珠']:['借你一颗',(b.red?'红方':'蓝方')+' 获得一颗普通弹珠'];
+ }
  private applyEvent(id:Incident){
   this.noticeTime=this.t;this.notice=null;
   switch(id){
    case Incident.Teacher:
+    if(this.match.stage===3){
+     this.notice=['老师来了','本关双方禁用技能'];
+     this.sound.patrol(false);
+     break;
+    }
     this.match.beginPatrol();this.power=Skill.Normal;
     this.acting.patrol(this.t);this.sound.patrol(true);break;
    case Incident.Wind:
@@ -884,17 +1165,12 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
     this.match.beginSweat();break;
    case Incident.Loan:{
     const spot=loanSpot(this.balls,this.match.layout);
-    if(!spot)return;
-    this.sender=chooseLender(lenders.length,this.sender);
-    const b=this.borrowed=spot.ball as Ball;
-    Object.assign(b,spot.pos,{vx:0,vy:0,rollX:0,rollY:0,spin:0,flash:0,dustDistance:0,drift:0});
-    b.glass.reset(this.balls.indexOf(b));
-    Quat.identity(b.rotation);
-    this.notice=['借你一颗',(b.red?'红方':'蓝方')+' 获得一颗普通弹珠'];
+    if(spot)this.giveBall(spot);
     break;
    }
    case Incident.Sweep:
     this.notice=['值日生','正在清扫桌面'];
+    this.swept=sweepBatch(this.match.layout,this.match.stage===4);
     this.sweepAge=0;this.sound.sweep();
     this.disturbance=this.moving=true;break;
    case Incident.Bump:
@@ -910,7 +1186,58 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   this.displacement=dx;
   this.table.setPosition(dx,Math.abs(dx)*.32,0);
   this.table.angle=dx*.024;
+  if(this.menu.venue==='court'){
+   const a=this.table.angle*Math.PI/180;
+   const shift=new Vec4(dx,Math.abs(dx)*.32,Math.cos(a),Math.sin(a));
+   this.sports.setProperty('shift',shift);
+   this.sportsShadow.setProperty('shift',shift);
+  }
   this.scenery.setProperty('params',new Vec4(-1,this.width,this.height,dx));
+ }
+ // Precess about the steel point, keeping the contact centre fixed.
+ private orientTop(){
+  const phase=this.t*2.6,y=Math.sin(phase);
+  this.axis.set(Math.cos(phase),-.6*y,.8*y);
+  Quat.fromAxisAngle(this.tilt,this.axis,.016+.063*this.daylight.y);
+  Quat.fromAxisAngle(this.delta,this.normal,this.topAngle);
+  Quat.multiply(this.delta,this.tilt,this.delta);
+ }
+ // The painted courtyard supplies both the light patches on the slab and
+ // the light falling on the models. Keep the drifting offset in image pixels.
+ private updateYard(dt:number,moved:boolean){
+  const sun=this.daylight;
+  sun.x=this.t;sun.y*=Math.exp(-4*dt);
+  sun.z=3.8*Math.sin(this.t*1.13)+1.9*Math.sin(this.t*2.2);
+  sun.w=2.4*Math.sin(this.t*.89);
+  this.summer.z=sun.z;this.summer.w=sun.w-5;
+  this.deskPaint.setProperty('registration',this.summer);
+  this.yard.setProperty('daylight',sun);
+  const base=this.match.stage===17?17:5;
+  this.topAngle=(this.topAngle+dt*(base+12*sun.y))%(2*Math.PI);
+  // Each cup carries its own decaying waves, including after the cup stops.
+  if(moved)for(let i=0;i<this.cups.length;i++){
+   const cup=this.cups[i],p=cup.prop,tea=cup.tea;
+   const impulse=Math.hypot(p.vx-cup.vx,p.vy-cup.vy);
+   if(impulse>95){
+    tea.z=this.t;tea.w=Math.min(1,impulse/740);
+   }
+   cup.vx=p.vx;cup.vy=p.vy;tea.x=p.x;tea.y=p.y;
+   this.yard.setProperty(i?'teaB':'teaA',tea);
+  }
+ }
+ private afterShot(newRound:boolean){
+  if(this.match.result)return;
+  const help=this.events.teammate(this.balls,this.match.layout);
+  if(help)this.giveBall(help,true);
+  else if(newRound){
+   const id=this.events.draw(this.match.round,this.balls,this.match.layout);
+   if(id!==null)this.teacher.play(id);
+  }
+ }
+ private endAdventure(){
+  this.g.clear();
+  for(const n of this.arenaUI)n.active=false;
+  this.menu.showEnding(new Map(this.rivalSheets).set(0,this.faces));
  }
  private playFlyIn(){
   const shot=flyIn(Math.min(1,this.duelTime/sweepTime)*faceOffDuration,this.focusX);
@@ -947,39 +1274,86 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    }
    return;
   }
+  // Stretch real time for the fall, keeping the physics step and all forces unchanged.
+  let shake=0;
+  if(this.slow>0){
+   const age=.44-this.slow;
+   this.slow=Math.max(0,this.slow-dt);
+   shake=11*Math.sin(age*108)*Math.exp(-age*11);
+   dt*=.32+.68*Math.max(0,1-this.slow/.16)**2;
+  }
   this.t+=dt;
-  this.shiftDesk(deskKick(this.t-this.bumpTime,this.bumpSide));
+  if(this.menu.venue==='court'){
+   this.water.w=this.t;this.sports.setProperty('water',this.water);
+   this.courtRegistration.w=1+this.t;
+   this.scenery.setProperty('registration',this.courtRegistration);
+  }
+  this.shiftDesk(deskKick(this.t-this.bumpTime,this.bumpSide)+shake);
   if(this.duelTime<0&&!this.borrowed&&this.match.side&&!this.moving&&!this.match.result)this.computer();
   const inFlight=this.moving;
   this.remainder+=dt;
-  while(this.remainder>=tick){if(this.moving||this.match.wind)this.step();this.remainder-=tick}
+  // Keep the opening layout intact while the toss or a loan covers the table.
+  const drift=this.match.wind&&this.duelTime<0&&!this.borrowed&&!this.wiping;
+  while(this.remainder>=tick){if(this.moving||drift)this.step();this.remainder-=tick}
+  if(this.menu.venue==='yard')this.updateYard(dt,inFlight);
   if(inFlight)this.drawSupplies();
   else if(this.spinningTop){
-   Quat.fromAxisAngle(this.delta,this.normal,this.t*5);
+   this.orientTop();
    this.spinningTop.setRotation(this.delta);
   }
+  let highlight=false,newRound=false;
   if(inFlight&&!this.moving){
    const patrol=this.match.patrolling;
    const shot=!this.disturbance;
    if(this.sweeping){
-    this.match.layout=[];this.drawSupplies();
-    this.noticeTime=this.t;this.notice=['清扫完毕','桌面已清空，放手一击！'];
+    this.match.layout=this.match.layout.filter(p=>!p.fall&&!this.swept.includes(p));
+    this.swept=[];this.drawSupplies();
+    this.noticeTime=this.t;this.notice=['清扫完毕',this.match.layout.length?'剩余 '+this.match.layout.length+' 件文具':'桌面已清空，放手一击！'];
    }
    this.disturbance=false;
+   const striker=this.match.side,round=this.match.round;
    this.cast=null;this.skill=0;this.match.settle(this.balls,shot);
-   if(shot)this.gainTime=this.t;
+   if(shot){
+    this.gainTime=this.t;
+    if(!striker)this.progress.recordShot(this.match.lastDrops);
+    const passive=characters[this.match.character].skill;
+    if(this.match.repeated){
+     this.notice=striker?['跳绳连击','对手再出手一次']:[characters[this.match.character].bonus.again?passive:'再来一杆','连续击落，继续出手'];
+     this.noticeTime=this.t;
+    }else if(this.match.lastStreakGain){
+     this.notice=[passive,'连续命中 · 怒气 +'+this.match.lastStreakGain];this.noticeTime=this.t;
+    }
+    highlight=this.match.highlights.length>0;
+    if(!this.match.result&&this.t>=this.speechUntil){
+     const left=this.balls.filter(b=>b.red&&!b.fall).length;
+     const line=this.talk.react(this.rivalSlot,this.t,!!striker,this.match.lastDrops,left,this.match.rage[1]>=rageFull);
+     if(line){this.speechUntil=this.t+1.72;this.speech.string=line}
+    }
+   }
    if(patrol&&!this.match.patrolling){
     this.acting.leave(this.t);this.sound.patrol(false);
    }
-   if(shot&&!this.match.result&&this.match.side===this.match.first){
-    const id=this.events.draw(this.match.round,this.balls,this.match.layout);
-    if(id!==null)this.teacher.play(id);
-   }
+   newRound=shot&&this.match.round!==round;
+   if(!highlight)this.afterShot(newRound);
    this.turnTime=this.t;this.aimTime=-1;this.heavy=null;
   }
-  if(this.match.result&&this.progress.active&&this.progress.phase==='battle')this.progress.finish(this.match.result);
+  if(this.match.result&&this.progress.active&&this.progress.phase==='battle'){
+   this.progress.finish(this.match.result);
+   if(this.progress.completed&&!highlight){this.endAdventure();return}
+  }
   if(!this.moving&&this.displacement)this.shiftDesk(0);
-  this.drawChalk();
+  if(highlight){
+   const faces=(slot:number)=>slot>seniorSlot?this.rivalSheets.get(chapterIndex(slot)):this.faces;
+   this.sound.pauseEffects();
+   this.menu.showHighlight(this.rivalSlot,faces(this.rivalSlot),faces(this.match.character),()=>{
+    if(this.progress.active&&this.progress.completed)this.endAdventure();
+    else{
+     if(this.match.result)for(const n of this.arenaUI)n.active=true;
+     this.afterShot(newRound);
+    }
+   });
+  }
+  this.drawParticles();
   let fastest=0;
   for(const b of this.balls){
    const age=this.t-this.noticeTime;
@@ -989,7 +1363,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
      if(age>=at&&age-dt<at){this.sound.bounce(i);b.flash=.54/(i+1)}
     });
     if(loanFlight(age,b.red).done){
-     b.fall=0;this.borrowed=null;this.noticeTime=this.t;
+     b.fall=0;this.match.returned(b.red);this.borrowed=null;this.noticeTime=this.t;
     }
    }
    const loan=this.borrowed===b;
@@ -1015,7 +1389,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    const v=speed(b);
    if(!b.fall)fastest=Math.max(fastest,v);
   }
-  this.sound.update(this.t,fastest);
+  if(!highlight)this.sound.update(this.t,fastest);
   for(let side=0;side<2;side++){
    const motion=this.wiping?wipingPlayer(this.t-this.noticeTime,side):this.acting.player(side,this.t);
    if(this.match.result){
@@ -1027,7 +1401,8 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    if(!side && motion.pose===Pose.Flick)motion.y-=18;
    if(side)this.actors[side](motion);
    else this.actors[side]({...motion,y:motion.y+(this.height-H)/2});
-   this.actors[side+2]({pose:motion.pose,x:side?-this.redShift:0,y:motion.y*.06,angle:motion.angle*.25});
+   const furious=this.match.rage[side]>=rageFull&&!this.match.result&&!this.match.skillsLocked;
+   this.actors[side+2]({pose:furious&&motion.pose===Pose.Idle?Pose.Windup:motion.pose,x:side?-this.redShift:0,y:motion.y*.06,angle:motion.angle*.25});
   }
   this.audience.forEach((draw,i)=>{
    const pose=this.borrowed?lendPose(this.t-this.noticeTime,i,this.sender):this.acting.fan(i,this.t);
@@ -1049,6 +1424,21 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    this.turnTime=this.t;
    this.menu.setCinematic(false);
    for(const n of this.arenaUI)n.active=true;
+   if(this.match.playerCard){
+    this.notice=['幸运抽卡',this.match.playerCard];this.noticeTime=this.t;
+   }
+   if(this.match.card){
+    this.speech.string='我抽到了「'+this.match.card+'」！';this.speechUntil=this.t+2;
+   }
+   if(this.match.stage===3){
+    this.teacher.play(Incident.Teacher);
+    this.sound.patrol(true);
+   }
+  }
+  if(highlight&&this.match.result){
+   this.g.clear();
+   for(const n of this.arenaUI)n.active=false;
+   return;
   }
   this.renderHud();
  }

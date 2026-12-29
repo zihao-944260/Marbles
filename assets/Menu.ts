@@ -1,22 +1,31 @@
-import {rageCost,Skill} from './Match';
-import {Progression,marbles,upgrades} from './Progression';
+import {ComicScene} from './ComicScene';
+import {SchoolOpening} from './SchoolOpening';
+import {SummerEnding} from './SummerEnding';
+import {ChapterTransition} from './ChapterTransition';
+import {characters} from './Characters';
+import {Match,rageCost,Skill} from './Match';
+import {Progression,boxSlots,upgrades,rare,legend,chapter,chapters,chapterIndex,seniorSlot} from './Progression';
 import {coverPop,entranceDuration} from './Acting';
 import {utilityX,utilityTile,statsTile,skillY} from './ComicControls';
 import {modelSkins} from './GlassModels';
 import {R,Venue,venues} from './Dynamics';
 const venueNames=['放学后的教室','小卖部门口','雨后的操场','奶奶家的院子'];
-const venueX=(i:number)=>836+(i-1.5)*200;
+const venueSpot=(i:number)=>({x:618+i%2*436,y:373+Math.floor(i/2)*142});
 import {Glass,CoreMeshes} from './Glass';
-import {Camera,Mesh,MeshRenderer,EffectAsset,Sprite,SpriteFrame,Texture2D,Node,Label,Color,Graphics,UITransform,Layers} from 'cc';
+import {Camera,Material,Rect,Mesh,MeshRenderer,EffectAsset,Sprite,SpriteFrame,Texture2D,Node,Label,Color,Graphics,UITransform,Layers} from 'cc';
 import {Sound} from './Sound';
 
 const ink=new Color(16,12,25),cream=new Color(255,251,220),gold=new Color(255,211,54);
 const cyan=new Color(91,226,255),blue=new Color(18,104,239),ruby=new Color(232,31,62);
 const center=836,mid=470.5;
+const bookTabs=['教室','小卖部','操场','院子'];
+const bookSpot=(i:number)=>({x:266+i%3*212,y:390+Math.floor(i/3)*274});
+const shortcuts=[['quick',446,'快速对战',blue],['book',706,'同学录',ruby],['collection',966,'弹珠铁盒',blue],['settings',1226,'声音设置',ruby]] as const;
 const statsX=403;
 const offerX=(i:number,count:number)=>center+(i-(count-1)/2)*404;
 const previewOffset=25;
 const slot=(i:number)=>({x:356+i%4*320,y:349+Math.floor(i/4)*270});
+const frameRarity=['普通','普通','普通','稀有','稀有','史诗','史诗','传说'] as const;
 const near=(a:number,b:number,r:number)=>Math.abs(a-b)<=r;
 
 // Below the red portrait and the WeChat capsule, in the same design space as touch events.
@@ -27,7 +36,107 @@ type Button=string;
 export class Menu {
  home=true;
  venue:Venue='classroom';
- modal: ''|'collection'|'upgrades'|'stats'='';
+ modal: ''|'comic'|'opening'|'ending'|'venues'|'book'|'collection'|'upgrades'|'stats'|'intro'|'report'|'retry'='';
+ readonly transition:ChapterTransition;
+ private quickVenue:Venue='classroom';
+ private requestedVenue:Venue=null;
+ private requestId=0;
+ // A saved boss reward still belongs to the chapter just completed.
+ private get resumeVenue(){
+  const p=this.progress;
+  return p.phase==='choice'&&p.bossWon?chapters[p.group-1].venue:p.venue;
+ }
+ private loadingHint='';
+ private async loadSelection(venue:Venue,action:'quick'|'new'|'start'|'cross'|'enter'){
+  const id=this.requestId;
+  this.requestedVenue=venue;
+  this.loadingHint=action==='quick'?'正在加载'+venueNames[venues.indexOf(venue)]+'…':'正在准备对局…';
+  const boss=action==='enter'&&this.progress.special;
+  let first:Texture2D;
+  try{
+   [first]=await Promise.all([action==='new'?this.getFaces(0):boss?this.getFaces(this.progress.group):null,this.prepare(venue),
+    action==='cross'?this.transition.prepare():null]);
+  }catch(error){
+   if(id!==this.requestId)return;
+   this.requestedVenue=null;
+   this.loadingHint='加载失败，请检查网络后重新选择';
+   console.warn('Bundle load failed',venue,error);
+   if(this.modal==='upgrades'||this.modal==='report'){this.modal='';this.setHome(true)}
+   else this.draw();
+   return;
+  }
+  // A newer tap may have selected another venue while a download was in flight.
+  if(id!==this.requestId)return;
+  this.loadingHint='';this.requestedVenue=null;
+  if(action==='cross'){
+   const group=this.progress.group;
+   this.transition.start(group,this.backgrounds.get(chapters[group-1].venue),this.backgrounds.get(venue),
+    venueNames[venues.indexOf(venue)],()=>this.showChapter());
+   return;
+  }
+  if(boss){
+   this.showComic(new ComicScene(this.canvas.node,this.photoInk,this.sound,this.progress.stage,first,this.backgrounds.get(venue)),()=>this.setHome(false));
+   return;
+  }
+  if(action==='enter'){this.modal='';this.setHome(false);return}
+  if(action==='new'){
+   this.progress.start();this.selectVenue('classroom');
+   this.modal='opening';
+   if(!this.home)this.setHome(true);else this.draw();
+   this.opening=new SchoolOpening(this.canvas.node,this.sheet,first,this.photoInk,this.sound);
+   this.opening.update(0,this.width,this.height);
+   return;
+  }
+  if(action==='start'){this.showChapter();return}
+  this.quickVenue=venue;this.selectVenue(venue);
+  this.modal='';this.progress.leave();this.setHome(false);
+ }
+ private selectVenue(venue:Venue){
+  if(this.venue===venue)return;
+  this.venue=venue;this.switchVenue(venue);this.sound.select(venue);
+ }
+ showChapter(){
+  this.progress.resume();
+  this.selectVenue(this.resumeVenue);
+  this.modal=this.progress.phase==='choice'?'upgrades':'intro';
+  this.homeTime=0;
+  if(!this.home)this.setHome(true);
+  this.draw();
+ }
+ private comic:ComicScene;
+ private afterComic:()=>void;
+ private showComic(scene:ComicScene,after:()=>void){
+  this.down=null;this.pending=false;this.finger=-1;this.travel=0;
+  this.comic=scene;this.afterComic=after;this.modal='comic';
+  this.draw();scene.update(0,this.width,this.height);
+ }
+ showHighlight(slot:number,faces:Texture2D,playerFaces:Texture2D,after:()=>void){
+  const m=this.currentMatch();
+  this.showComic(new ComicScene(this.canvas.node,this.photoInk,this.sound,slot,faces,null,
+   {player:m.character,faces:playerFaces,words:m.highlights,drops:m.lastDrops}),after);
+ }
+ private finishComic(){
+  const after=this.afterComic;
+  this.comic.destroy();this.comic=null;this.afterComic=null;this.modal='';
+  this.draw();after();
+ }
+ private opening:SchoolOpening;
+ private finishOpening(){
+  this.opening.destroy();this.opening=null;this.showChapter();
+ }
+ private ending:SummerEnding;
+ showEnding(sheets:ReadonlyMap<number,Texture2D>){
+  this.modal='ending';
+  this.down=null;this.pending=false;this.finger=-1;
+  this.draw();
+  this.ending=new SummerEnding(this.canvas.node,this.photoInk,this.backgrounds.get('yard'),sheets,this.currentMatch().character,this.sound);
+  this.ending.update(0,this.width,this.height);
+ }
+ private finishEnding(){
+  this.ending.destroy();this.ending=null;this.showReport();
+ }
+ showReport(){this.modal='report';this.draw()}
+ confirmRetry(){this.modal='retry';this.draw()}
  showUpgrades(){this.modal='upgrades';this.draw()}
  homeTime=0;
  setCinematic(active:boolean){this.canvas.node.active=!active}
@@ -45,7 +154,7 @@ export class Menu {
  private sheet=new SpriteFrame();
  private displayRoot:Node;
  private caseCamera:Camera;
- destroy(){this.previews.forEach(p=>p.glass.destroy());this.displayRoot?.destroy();this.sheet.destroy()}
+ destroy(){this.comic?.destroy();this.opening?.destroy();this.ending?.destroy();this.photoRequest++;this.photoInk.destroy();this.photoFrames.forEach(f=>f.destroy());this.transition.destroy();this.requestId++;this.previews.forEach(p=>p.glass.destroy());this.displayRoot?.destroy();this.sheet.destroy()}
  private count=0;
  private finger=-1;
  private turnPreview:{i:number,x:number,y:number,dragged:boolean}|null=null;
@@ -58,7 +167,9 @@ export class Menu {
  private pending=false;
  private originX=0;private originY=0;private scale=1;private offset=0;
  private width=1672;private height=941;
- constructor(parent:Node,private sound:Sound,private change:(home:boolean)=>void,private gameHit:(x:number,y:number)=>GameButton,private gameClick:(key:GameButton)=>void,private progress:Progression,private glassEffect:EffectAsset,private room:Texture2D,private cores:CoreMeshes,private sphere:Mesh,private switchVenue:(venue:Venue)=>void){
+ constructor(parent:Node,private sound:Sound,private change:(home:boolean)=>void,private gameHit:(x:number,y:number)=>GameButton,private gameClick:(key:GameButton)=>void,private progress:Progression,private glassEffect:EffectAsset,private room:Texture2D,private cores:CoreMeshes,private sphere:Mesh,private backgrounds:ReadonlyMap<Venue,Texture2D>,private switchVenue:(venue:Venue)=>void,private prepare:(venue:Venue)=>Promise<void>,yearbook:EffectAsset,private getFaces:(group:number)=>Promise<Texture2D>,private currentMatch:()=>Match){
+  this.photoInk.initialize({effectAsset:yearbook});
+  this.transition=new ChapterTransition(parent,this.sound);
   this.sheet.texture=room;this.sheet.packable=false;
   const n=new Node('Classroom menus');n.layer=Layers.Enum.UI_2D;n.parent=parent;
   n.addComponent(UITransform);this.canvas=n.addComponent(Graphics);
@@ -134,7 +245,17 @@ export class Menu {
   this.canvas.clear();this.count=0;
   if(this.displayRoot)this.displayRoot.active=this.modal==='collection';
   for(const p of this.previews)p.node.active=this.modal==='collection';
-  if(this.modal==='stats')this.statsPanel();
+  this.portraits.forEach(p=>p.node.active=false);
+  if(this.modal==='comic'||this.modal==='ending'||this.modal==='opening'){
+   for(const word of this.words)word.node.active=false;
+   return;
+  }
+  if(this.modal==='venues')this.venuePanel();
+  else if(this.modal==='book')this.bookPanel();
+  else if(this.modal==='intro')this.introPanel();
+  else if(this.modal==='report')this.reportPanel();
+  else if(this.modal==='retry')this.retryPanel();
+  else if(this.modal==='stats')this.statsPanel();
   else if(this.modal)this.progressPanel();
   else if(this.settings)this.panel();
   else if(this.home)this.cover();
@@ -144,7 +265,7 @@ export class Menu {
     const key=i?'gear':'reset';
     this.transform(key,x,skillY,()=>{
      utilityTile(this.canvas,x-center,mid-this.ty(skillY),!i,this.scale,this.depth(key)>.1);
-     this.text(i?'设置':this.progress.active?'重挑战':'重开',x-5,skillY+40,29,cream,2,3,ink,true);
+     this.text(i?'设置':this.progress.active?'重试':'重开',x-5,skillY+40,29,cream,2,3,ink,true);
     });
    });
    this.transform('stats',statsX,skillY,()=>{
@@ -216,30 +337,156 @@ export class Menu {
    const k=coverPop(t-(x<center?.4:.8));
    if(k>0){this.star(x,y,30*k,ink);this.star(x,y,21*k,gold)}
   }
-  venues.forEach((venue,i)=>{
-   const x=venueX(i),selected=this.venue===venue;
-   this.transform(venue,x,405,()=>{
-    this.box(x,409,199,78,15,ink);
-    this.box(x,403,188,65,11,selected?gold:cream);
-    this.box(x,403,180,57,8,selected?gold:ink);
-    this.text(venueNames[i],x,402,27,selected?ink:cream);
-   });
-  });
   this.transform('start',center,545,()=>{
    this.button(center,545,450,125,gold);
    this.poly([661,526,691,552,658,583,684,581,717,550,687,524],ink);
-   this.text('放学别走',864,541,64,ink,1,4,ink,true);
+   this.text(this.progress.resumable?'继续冒险':'放学别走',864,541,64,ink,1,4,ink,true);
   });
-  this.text(this.progress.openCollection?'连胜挑战 · 每胜一场选择强化':'连胜挑战 · 赢取 8 款收藏弹珠',center,635,29,cream,3);
-  for(const [key,x,label,c] of [['quick',505,'快速对战',blue],['collection',836,'弹珠铁盒',ruby],['settings',1167,'声音设置',blue]] as [string,number,string,Color][]){
-   this.transform(key,x,739,()=>{this.button(x,739,270,88,c);this.text(label,x,736,38,cream,3,3,ink,true)});
+  const run=this.progress;
+  const next=run.phase==='choice'?(run.bossWon?'领取传说强化':'选择强化'):'第 '+run.stage+' 关 · '+run.level.name;
+  if(run.resumable)this.text(next+'   /   剩余 '+run.lives+' 次机会',center,635,29,cream,3);
+  for(const [key,x,label,c] of shortcuts){
+   this.transform(key,x,739,()=>{this.button(x,739,212,84,c);this.text(label,x,736,36,cream,3,3,ink,true)});
   }
-  this.text('最高 '+this.progress.best+' 连胜   /   '+(this.progress.openCollection?'可用':'收藏')+' '+this.progress.availableCount+' / '+marbles.length,center,846,30,gold,3);
-  this.text('收藏与纪录自动保存 · 退出挑战后连胜重新开始',center,894,22,cream,2);
+  this.text('出战 · '+run.playerName+'   /   最高 '+this.progress.best+' 连胜   /   '+(this.progress.openCollection?'可用':'收藏')+' '+this.progress.availableCount+' / '+boxSlots.length,center,846,30,gold,3);
+  this.text(this.loadingHint||(run.saveFailed?'进度保存失败，请检查存储空间':'冒险自动保存到当前关'),center,894,22,this.loadingHint?gold:cream,2);
+ }
+ private venuePanel(){
+  this.comicFrame('选择场景');
+  venues.forEach((venue,i)=>{
+   const {x,y}=venueSpot(i);
+   this.transform(venue,x,y,()=>{
+    const selected=(this.requestedVenue||this.quickVenue)===venue;
+    this.button(x,y,366,96,selected?gold:blue);
+    this.text(venueNames[i],x,y-3,40,selected?ink:cream,selected?0:3,3,ink,true);
+   });
+  });
+  this.text(this.loadingHint,center,608,26,gold);
+  this.transform('stay',center,686,()=>{
+   this.button(center,686,240,78,ruby);
+   this.text('返回',center,683,38,cream,3,3,ink,true);
+  });
+ }
+ private fromIntro=false;
+ private page=0;
+ private inspected=0;
+ private photoRequest=0;
+ private photoError=false;
+ private portraits:Sprite[]=[];
+ private photoFrames=new Map<number,SpriteFrame>();
+ private photoInk=new Material();
+ private pageSlots(){return [0,1,2,3,4,5].map(i=>i?this.page*seniorSlot+i:0)}
+ private async openClass(page:number,slot:number){
+  this.page=page;this.inspected=slot;this.photoError=false;
+  const request=++this.photoRequest;
+  this.draw();
+  try{
+   const [first,faces]=await Promise.all([this.getFaces(0),this.getFaces(page)]);
+   if(this.photoRequest!==request)return;
+   for(const id of this.pageSlots()){
+    if(this.photoFrames.has(id))continue;
+    const frame=new SpriteFrame(),sheet=id?faces:first,size=sheet.width/4;
+    const row=id&&page?(id-1)%seniorSlot:id;
+    frame.texture=sheet;frame.packable=false;
+    frame.rect=new Rect(1,2*row*size+1,size-2,size-2);
+    this.photoFrames.set(id,frame);
+   }
+  }catch(error){
+   if(this.photoRequest!==request)return;
+   this.photoError=true;console.warn('Portrait load failed',error);
+  }
+  this.draw();
+ }
+ private photo(index:number,id:number,x:number,y:number,size:number){
+  const frame=this.photoFrames.get(id);
+  if(!frame){this.text(this.photoError?'重试':'···',x,y,30,cream,3);return}
+  let sprite=this.portraits[index];
+  if(!sprite){
+   const n=new Node('Class photo');n.layer=Layers.Enum.UI_2D;n.parent=this.canvas.node;
+   n.addComponent(UITransform);sprite=n.addComponent(Sprite);sprite.sizeMode=Sprite.SizeMode.CUSTOM;
+   sprite.customMaterial=this.photoInk;this.portraits[index]=sprite;
+  }
+  sprite.node.active=true;sprite.spriteFrame=frame;
+  sprite.node.getComponent(UITransform).setContentSize(size,size);
+  sprite.node.setPosition(x-center,mid-y);
+ }
+ private bookPanel(){
+  const run=this.progress,id=this.inspected,info=characters[id],entry=chapter[id-1];
+  const unlocked=id<=run.unlocked,chosen=id===run.character;
+  const stationery=new Color(255,245,206),edge=new Color(209,171,117),rule=new Color(225,210,172);
+  const muted=new Color(87,78,83),slate=new Color(69,66,85);
+  const name=(i:number)=>i?chapter[i-1].rival:'蓝发带';
+  this.box(center,mid,this.width+4,this.height+4,0,new Color(15,11,27,215));
+  this.box(center,497,1490,752,36,ink);
+  this.box(center,490,1468,734,29,blue);
+  for(const x of [479,1193]){
+   this.box(x,496,706,694,17,ink);
+   this.box(x,496,696,680,12,edge);
+   this.box(x,485,696,680,12,stationery);
+   for(let y=213;y<809;y+=46)this.box(x,y,682,2,1,rule);
+  }
+  for(let i=0;i<9;i++){
+   const y=196+i*71;
+   for(const x of [804,868])this.dot(x,y,13,ink);
+   this.box(836,y,78,16,8,ink);this.box(836,y-2,70,8,4,cream);
+  }
+  this.poly([124,66,481,45,446,107,468,102,426,179,104,184,132,124,97,134],ink);
+  this.poly([135,77,459,57,418,132,435,127,418,167,123,172,151,108,122,116],ruby);
+  this.text('同学录',286,112,65,cream,5,3,ink,true);
+  this.star(398,88,21,gold);
+  bookTabs.forEach((label,i)=>{
+   const x=583+i*202,hot=i===this.page;
+   this.transform('page'+i,x,107,()=>{
+    this.box(x,108,191,80,13,ink);this.box(x,106,178,67,10,hot?gold:slate);
+    this.text(label,x,105,32,hot?ink:cream,0,1,ink,true);
+   });
+  });
+  this.transform('closeBook',1442,100,()=>{
+   this.button(1442,100,181,66,blue);this.text('返回',1442,97,34,cream,3,3,ink,true);
+  });
+  this.text('已解锁  '+run.unlocked+' / '+chapter.length,290,219,32,ink);
+  this.text('出战  ·  '+run.playerName,600,219,30,blue);
+  this.pageSlots().forEach((slot,i)=>{
+   const {x,y}=bookSpot(i),hot=slot===id,owned=slot<=run.unlocked;
+   const selected=slot===run.character,boss=slot!==0&&slot%seniorSlot===0;
+   const c=hot?gold:owned?blue:slate;
+   this.box(x+4,y+6,195,242,11,edge);
+   this.box(x,y,195,242,11,ink);
+   this.box(x,y,184,231,8,hot?gold:cream);
+   this.box(x,y-24,174,173,5,owned?blue:slate);
+   for(let j=0;j<5;j++)for(let k=0;k<3;k++)this.dot(x-75+j*13,y+49-k*13,4-j*.5,ink);
+   this.photo(i,slot,x,y-21,166);
+   this.text(name(slot),x,y+88,Math.min(29,166/name(slot).length),ink);
+   this.box(x-51,y-99,86,35,5,ink);
+   this.text(selected?'出战':boss?'首领':owned?'可用':'未解锁',x-51,y-100,21,selected?cyan:boss?gold:cream);
+   if(hot)this.star(x+81,y-100,23,c);
+  });
+  this.poly([902,206,1217,188,1199,462,912,476],ink);
+  this.poly([911,214,1207,198,1189,454,921,467],id&&id%5===0?ruby:blue);
+  for(let i=0;i<8;i++)this.poly([927,243+i*29,1053,340,927,253+i*29],ink);
+  this.photo(6,id,1058,332,257);
+  this.text(id?'第 '+id+' 关  /  '+entry.name:'初始角色',1361,239,26,muted);
+  this.text(name(id),1361,307,Math.min(54,290/name(id).length),ink,0,3,ink,true);
+  const row=run.records[id-1];
+  if(row){
+   const total=row.wins+row.losses+row.draws;
+   this.text(!total&&unlocked?'已通关':('交手 '+total+' 次'),1361,382,30,ink);
+   this.text(!total&&unlocked?'暂无交手记录':row.wins+' 胜  '+row.losses+' 负  '+row.draws+' 平',1361,433,27,blue);
+  }else this.text('从教室出发！',1361,395,32,blue,0,3,ink,true);
+  this.text(info.bio,1195,514,31,muted);
+  this.poly([900,563,1503,548,1483,605,903,620],ink);
+  this.text('被动  /  '+info.skill,1194,581,35,gold,0,1,ink,true);
+  this.text(info.detail,1193,655,Math.min(32,605/info.detail.length),ink);
+  const ready=this.photoFrames.has(id);
+  const label=run.saveFailed&&unlocked?'存档失败，请重试':this.photoError?'重新加载':!ready?'载入中…':chosen?'正在出战':unlocked?'选择出战':'击败第 '+id+' 关对手解锁';
+  this.transform('deploy',1192,754,()=>{
+   this.button(1192,754,454,81,this.photoError?ruby:chosen?blue:unlocked?gold:slate);
+   this.text(label,1192,750,36,unlocked&&!chosen&&!this.photoError?ink:cream,0,3,ink,true);
+  });
  }
  // Draw the actual game models above the tray in an isolated depth buffer.
  private preview(i:number,x:number,y:number){
-  const id=marbles[i].id,modeled=modelSkins.includes(id);
+  const id=boxSlots[i].id,modeled=modelSkins.includes(id);
   if(!this.previews[i]){
    const node=new Node('Glass · '+id);
    let glass:Glass;
@@ -273,9 +520,9 @@ export class Menu {
  private collectionPanel(){
   const p=this.progress;
   this.wideFrame('我的弹珠铁盒',true);
-  this.text((p.openCollection?'可用 ':'收藏 ')+p.availableCount+' / '+marbles.length,354,171,37,gold,2,3,ink,true);
+  this.text((p.openCollection?'可用 ':'收藏 ')+p.availableCount+' / '+boxSlots.length,354,171,37,gold,2,3,ink,true);
   this.text('点击弹珠装配',1308,142,32,cream,1,3,ink,true);
-  this.text('拖动可旋转查看内芯（奶糖、星河除外）',center,195,24,cream);
+  this.text('拖动可旋转查看内芯',center,195,24,cream);
   const palette={
    普通:[new Color(43,88,154),new Color(196,223,255)],
    稀有:[new Color(0,125,153),cyan],
@@ -283,12 +530,12 @@ export class Menu {
    传说:[new Color(198,54,23),gold],
   };
   const muted=new Color(57,56,79),shadow=new Color(16,12,25,100);
-  marbles.forEach((m,i)=>{
-   const {x,y}=slot(i),v=y-previewOffset,owned=p.canEquip(m.id),selected=m.id===p.equipped;
-   const [face,accent]=palette[m.rarity as keyof typeof palette];
+  boxSlots.forEach((m,i)=>{
+   const {x,y}=slot(i),v=y-previewOffset,owned=m&&p.canEquip(m.id),selected=m?.id===p.equipped;
+   const [face,accent]=palette[(m?.rarity??frameRarity[i]) as keyof typeof palette];
    this.transform('marble'+i,x,y,()=>{
     const shape=[-137,-116,151,-127,137,115,-151,127];
-    for(const [k,c] of [[1,selected?gold:cream],[selected?.94:.97,ink],[.91,owned?face:muted]] as [number,Color][])
+    for(const [k,c] of [[1,selected?gold:cream],[selected?.94:.97,ink],[.91,!m||owned?face:muted]] as [number,Color][])
      this.poly(shape.map((n,j)=>j%2?y+n*k:x+n*k),c);
     for(const d of [-1,1]){
      for(let j=0;j<3;j++)for(let k=0;k<4;k++)
@@ -298,6 +545,8 @@ export class Menu {
     }
     this.dot(x,v+4,85,shadow);
     this.dot(x,v,82,selected?gold:ink);
+    this.poly([x-146,y+64,x+142,y+52,x+133,y+109,x-151,y+121],selected?gold:ink);
+    if(!m)return;
     this.preview(i,x,v);
     this.poly([x-146,y-112,x-62,y-116,x-74,y-76,x-156,y-72],ink);
     this.text(m.rarity,x-109,y-96,24,accent,0,3,ink,true);
@@ -306,10 +555,9 @@ export class Menu {
      this.poly([x+88,y-86,x+94,y-92,x+102,y-84,x+116,y-101,x+123,y-95,x+102,y-71],ink);
      this.star(x-88,v+27,16,gold);this.star(x+79,v-34,12,cream);
     }
-    this.poly([x-146,y+64,x+142,y+52,x+133,y+109,x-151,y+121],selected?gold:ink);
     this.text(m.name,x-(selected||!owned?43:4),y+85,31,selected?ink:cream,0,3,ink,true);
     if(selected)this.text('已装配',x+82,y+81,24,ink,0,3,ink,true);
-    else if(!owned)this.text(m.wins+'胜解锁',x+81,y+81,22,gold,0,3,ink,true);
+    else if(!owned)this.text('过第'+m.wins+'关',x+81,y+81,22,gold,0,3,ink,true);
    });
   });
   this.transform('closeCollection',center,807,()=>{
@@ -358,14 +606,19 @@ export class Menu {
    this.dot(x,398,68,ink);this.dot(x,395,61,cream);this.dot(x,395,55,ink);
    const scale=this.scale;
    this.scale*=1.95;
-   this.abilityIcon(index,x,490-95/1.95,ink);
+   if(index>=rare){
+    const y=490-95/1.95;
+    this.abilityIcon([1,2,0,2,0,3,2,3,1,5,4,0][index-rare],x,y,ink);
+    this.star(x+18,y-17,9,index>=legend?gold:cyan);
+   }
+   else this.abilityIcon(index,x,490-95/1.95,ink);
    this.scale=scale;
    this.star(x-83,367,18,cream);this.star(x+79,422,13,gold);
    this.poly([x-188,472,x+191,455,x+174,522,x-195,539],ink);
    this.text(u.name,x,494,43,cream,2,3,ink,true);
-   this.text(u.desc,x-4,564,27,ink,0,2);
+   this.text(u.desc,x-4,564,Math.min(27,304/u.desc.length),ink,0,2);
    this.poly([x-140,602,x+131,590,x+117,641,x-153,654],ink);
-   this.text('等级 '+level+' → '+(level+1)+' / '+u.max,x-10,620,30,gold,0,3,ink,true);
+   this.text(index>=legend?'传说':index>=rare?'稀有':'等级 '+level+' → '+(level+1)+' / '+u.max,x-10,620,30,gold,0,3,ink,true);
   });
  }
  private wideFrame(title:string,collection=false){
@@ -380,14 +633,15 @@ export class Menu {
  }
  private upgradesPanel(){
   const p=this.progress,offers=p.offers;
-  this.wideFrame(offers.length?'选一招！':'全满级！');
-  this.text(p.wins+' 连胜！',363,222,52,gold,4,4,ink,true);
-  this.text(p.special?'高手登场！':'下一场',1287,186,27,p.special?gold:cyan,0,3,ink,true);
-  this.text(p.opponent,1283,232,37,cream,1,3,ink,true);
-  this.text(p.reward?'新收藏：'+p.reward:'强化仅本次挑战有效 · 下场双方补满弹珠',center,262,26,p.reward?gold:cream);
+  this.wideFrame(p.bossWon?'传说强化':'选一招！');
+  this.text(p.bossWon?p.clearedTitle+'通关':'通过第 '+p.wins+' 关',363,222,43,gold,4,4,ink,true);
+  this.text(p.bossWon?'收藏奖励':p.special?'首领登场！':'下一关',1287,186,27,p.special?gold:cyan,0,3,ink,true);
+  this.text(p.bossWon?p.prize:p.opponent,1283,232,37,cream,1,3,ink,true);
+  this.text('第 '+p.stage+' 关 · '+p.level.name+'   /   剩余 '+p.lives+' 次机会',center,262,26,cream);
   const colors=[blue,ruby,new Color(0,162,148)];
-  offers.forEach((index,i)=>this.upgradeCard(index,offerX(i,offers.length),colors[i]));
-  if(!offers.length){
+  offers.forEach((index,i)=>this.upgradeCard(index,offerX(i,offers.length),p.bossWon?new Color(247,121,28):colors[i]));
+  if(this.loadingHint)this.text(this.loadingHint,center,460,48,gold,4);
+  else if(!offers.length){
    for(const d of [-1,1]){
     this.star(center+d*356,425,58,gold);this.star(center+d*438,374,24,cream);
    }
@@ -397,14 +651,87 @@ export class Menu {
    });
   }
   this.transform('home',center,765,()=>{
-   this.button(center,765,318,72,blue);this.text('结束并回主页',center,762,32,cream,2,3,ink,true);
+   this.button(center,765,318,72,blue);this.text('保存回主页',center,762,32,cream,2,3,ink,true);
   });
+ }
+ private introPanel(){
+  const p=this.progress,level=p.level,c=p.special?ruby:blue;
+  const left=center-this.width/2-20,right=center+this.width/2+20;
+  // Keep a window onto the 3D challenger at the right of the desk.
+  this.poly([left,-250,1040,-250,812,1190,left,1190],ink);
+  this.poly([left,105,933,51,902,169,left,228],c);
+  this.poly([left,202,869,160,763,187,left,236],cream);
+  for(let i=0;i<10;i++)for(let j=0;j<7;j++){
+   this.dot(84+i*13,81+j*13-i*.72,5-i*.42,new Color(16,12,25,110));
+  }
+  this.text(p.current.title+'    /    '+venueNames[venues.indexOf(p.venue)],474,136,44,cream,3,3,ink,true);
+  for(let i=0;i<seniorSlot;i++){
+   const x=224+i*122,n=i+1+p.group*seniorSlot,hot=p.stage===n;
+   if(i)this.box(x-61,282,39,6,2,n<=p.stage?gold:new Color(83,80,103));
+   this.dot(x,282,hot?42:32,hot?cream:n<=p.stage?gold:new Color(83,80,103));
+   this.dot(x,282,hot?35:27,hot?c:ink);
+   this.text((n<10?'0':'')+n,x,280,hot?36:26,n<=p.stage?gold:cream);
+  }
+  this.text(level.name,460,403,82,gold,3,3,ink,true);
+  const rule=p.character===1&&p.stage<=2?'我方 '+(level.count+1)+' 颗，对手 '+level.count+' 颗 · 口袋有货':level.rule;
+  this.text(rule,466,501,Math.min(35,704/rule.length),cream);
+  this.text('挑战机会',326,585,32,cream);
+  for(let i=0;i<3;i++){
+   const x=466+74*i;
+   this.dot(x,586,25,i<p.lives?gold:new Color(76,71,89));
+   if(i<p.lives){this.dot(x,586,20,new Color(255,139,20));this.dot(x-7,578,8,cream)}
+  }
+  for(let i=0;i<16;i++){
+   const y=20+i*60;
+   this.poly([right,y-24,1470+i%4*49,465+(y-465)*.64,right,y+25],i%3?cream:c);
+  }
+  this.poly([976,103,1597,70,1544,169,1214,181,1173,221,1178,180,945,198],ink);
+  this.poly([992,114,1575,84,1537,158,1206,171,1186,196,1190,170,966,186],cream);
+  this.text(level.line,1268,132,37,ink,0,3,ink,true);
+  this.poly([961,675,1591,633,1520,769,919,799],ink);
+  this.poly([972,683,1571,645,1511,758,939,787],c);
+  this.text((p.special?'首领 · ':'')+p.opponent,1256,709,54,cream,4,3,ink,true);
+  for(const [x,key,title,width,color] of [[305,'home','回主页',245,blue],[668,'enter','开始挑战',337,gold]] as const){
+   this.transform(key,x,720,()=>{
+    this.button(x,720,width,97,color);this.text(title,x,716,43,key==='home'?cream:ink,0,3,ink,true);
+   });
+  }
+  this.transform('book',1225,850,()=>{
+   this.button(1225,850,467,68,blue);this.text('换人  /  '+p.playerName+' · '+characters[p.character].skill,1225,848,29,cream,2,2,ink,true);
+  });
+  this.text(this.loadingHint||(p.saveFailed?'进度保存失败，请检查存储空间':p.special?'击败'+p.current.boss+'，解锁'+p.stagePrize:'中途退出可从本关开局继续'),452,845,26,cream,1);
+ }
+ private actionPair(left:string,right:string,a:string,b:string){
+  for(const [x,key,title,color] of [[635,left,a,blue],[1037,right,b,gold]] as const){
+   this.transform(key,x,662,()=>{
+    this.button(x,662,300,88,color);this.text(title,x,659,38,x===635?cream:ink,0,3,ink,true);
+   });
+  }
+ }
+ private retryPanel(){
+  this.comicFrame('重试本关');
+  this.text('将消耗 1 次挑战机会',center,389,52,gold);
+  this.text(this.progress.lives===1?'这是最后一次机会，重试将结束本次冒险':'已选强化保留，本关重新摆球',center,498,34,cream);
+  this.actionPair('stay','spend','继续对战',this.progress.lives===1?'结束冒险':'确认重试');
+ }
+ private reportPanel(){
+  const p=this.progress;
+  this.comicFrame(p.completed?'冒险通关':'挑战结束');
+  this.text(p.completed?'已获得「'+p.prize+'」 · '+(p.newClassmate?'解锁同学「'+p.opponent+'」':'可在弹珠铁盒装配'):'止步第 '+p.stage+' 关 · '+p.level.name,center,343,40,gold,1);
+  const stats=[['击败对手',p.wins],['累计击落',p.drops],['单杆最高',p.record],['最远关卡',p.farthest]];
+  stats.forEach(([s,v],i)=>{
+   const x=491+i*230;
+   this.text(String(v),x,442,65,cream,0,3,ink,true);
+   this.text(String(s),x,508,29,cyan);
+  });
+  this.text(p.saveFailed?'存档失败，请检查存储空间':p.completed?'剩余 '+p.lives+' 次机会   /   历史最高 '+p.best+' 连胜':'历史最高 '+p.best+' 连胜',center,575,29,cream);
+  this.actionPair('home','restart','回主页','再来一趟');
  }
  private progressPanel(){
   this.box(center,mid,this.width+4,this.height+4,0,new Color(12,8,24,190));
   if(this.modal==='collection')this.collectionPanel();
   else this.upgradesPanel();
-  if(this.progress.saveFailed)this.text('保存失败，当前收藏仅保留在本次游戏',center,894,24,gold,2);
+  if(this.progress.saveFailed)this.text('进度保存失败，请检查存储空间',center,894,24,gold,2);
  }
  private comicFrame(title:string){
   this.box(center,mid,this.width+4,this.height+4,1,new Color(12,8,24,182));
@@ -417,18 +744,19 @@ export class Menu {
   this.star(636,230,25,gold);this.star(1021,181,23,gold);
  }
  private statsPanel(){
-  const p=this.progress,lv=p.levels,on=p.active;
-  const L=(k:string)=>on?(lv[k]||0):0;
+  const p=this.progress,match=this.currentMatch(),lv=match.boosts,on=p.active;
+  const role=characters[match.character];
+  const L=(k:string)=>lv[k]||0;
   this.comicFrame('属性面板');
-  const cost=(skill:Skill)=>rageCost(skill,on?lv:undefined)+' 点';
+  const cost=(skill:Skill)=>on&&p.stage===3?'本关禁用':rageCost(skill,on?lv:undefined)+' 点';
   const rows=[
-   {n:'击发力度',v:'×'+(1+.15*L('power')).toFixed(2),hot:L('power')>0},
+   {n:'击发力度',v:'×'+match.power(match.lastBlue?1:2).toFixed(2),hot:match.power(match.lastBlue?1:2)>1},
    {n:'瞄准辅助线',v:(480+250*L('aim'))+' 单位',hot:L('aim')>0},
    {n:'烈焰弹怒气',v:cost(Skill.Fire),hot:L('fire')>0},
    {n:'重铁弹怒气',v:cost(Skill.Steel),hot:L('steel')>0},
    {n:'磁铁体质',v:'每局救 '+L('magnet')+' 颗',hot:L('magnet')>0},
    {n:'好人缘',v:L('friendly')?'送珠率 +'+L('friendly')+'级':'默认送珠率',hot:L('friendly')>0},
-   {n:'铁壁防守',v:'减免 '+Math.round(Math.min(1,.12*L('defense'))*100)+'%',hot:L('defense')>0},
+   {n:'铁壁防守',v:'减免 '+Math.round(match.blueDefense*100)+'%',hot:match.blueDefense>0},
   ];
   // Keep each value close to its label, with a separate ink strip for the number.
   const slate=new Color(39,39,66),navy=new Color(26,26,46);
@@ -439,8 +767,8 @@ export class Menu {
   };
   strip(1077,337,blue,cream);
   this.star(882,337,23,ruby);
-  this.text(on?'连胜挑战':'快速对战',940,337,32,cream,3,2,ink,true,Label.HorizontalAlign.LEFT);
-  this.text(on?p.wins+' 连胜':'暂无强化',1272,335,31,gold,3,2,ink,true,Label.HorizontalAlign.RIGHT);
+  this.text(on?'第 '+p.stage+' 关':'快速对战',940,337,32,cream,3,2,ink,true,Label.HorizontalAlign.LEFT);
+  this.text(on?p.lives+' 次机会':role.skill,1272,335,31,gold,3,2,ink,true,Label.HorizontalAlign.RIGHT);
   rows.forEach((r,i)=>{
    const x=i<4?595:1077,y=337+(i<4?i:i-3)*92;
    const accent=r.hot?gold:cyan;
@@ -450,7 +778,10 @@ export class Menu {
    this.text(r.n,x-56,y,31,r.hot?ink:cream,0,1,ink,true);
    this.text(r.v,x+125,y-1,30,accent);
   });
-  this.text('重击、反弹命中、连击和击落可攒怒，丢球也能回怒',center,675,24,cream);
+  const detail=match.streakReady?'下一杆普通弹命中对手，额外获得 '+lv.streakRage+' 怒气':match.playerCard||role.detail;
+  this.text(p.playerName+' · '+role.skill+'   '+detail,center,811,26,gold,3);
+  const extras=upgrades.slice(rare).filter(u=>on&&p.levels[u.id]).map(u=>u.name);
+  this.text(extras.length?'强化 · '+extras.join(' / '):'重击、反弹命中、连击和击落可攒怒，丢球也能回怒',center,675,extras.length>6?19:24,cream);
   this.transform('closeStats',center,738,()=>{
    this.button(center,738,320,74,blue);
    this.text(on?'继续':'关闭',center,736,39,cream,3,3,ink,true);
@@ -501,9 +832,38 @@ export class Menu {
  }
  private hit(x:number,y:number):Button{
   if(this.modal){
+   if(this.modal==='venues'){
+    if(near(x,center,130)&&near(y,686,50))return 'stay';
+    return venues.find((_,i)=>{
+     const pos=venueSpot(i);
+     return near(x,pos.x,194)&&near(y,pos.y,58);
+    })||null;
+   }
+   if(this.modal==='book'){
+    if(near(y,100,47)&&near(x,1442,109))return 'closeBook';
+    if(near(y,107,45))for(let i=0;i<4;i++)if(near(x,583+i*202,97))return 'page'+i;
+    for(const [i,id] of this.pageSlots().entries()){
+     const p=bookSpot(i);
+     if(near(x,p.x,99)&&near(y,p.y,124))return 'classmate'+id;
+    }
+    if(near(x,1192,238)&&near(y,754,54))return 'deploy';
+    return null;
+   }
+   if(this.modal==='intro'){
+    if(near(x,1225,252)&&near(y,850,49))return 'book';
+    if(near(y,720,65)&&near(x,668,193))return 'enter';
+    if(near(y,720,60)&&near(x,305,146))return 'home';
+    return null;
+   }
+   if(this.modal==='report'||this.modal==='retry'){
+    if(!near(y,662,57))return null;
+    if(near(x,635,165))return this.modal==='report'?'home':'stay';
+    if(near(x,1037,165))return this.modal==='report'?'restart':'spend';
+    return null;
+   }
    if(this.modal==='collection'){
     if(near(x,center,165)&&near(y,807,41))return 'closeCollection';
-    for(let i=0;i<marbles.length;i++)if(near(x,slot(i).x,143)&&near(y,slot(i).y,129))return 'marble'+i;
+    for(let i=0;i<boxSlots.length;i++)if(boxSlots[i]&&near(x,slot(i).x,143)&&near(y,slot(i).y,129))return 'marble'+i;
    }else if(this.modal==='stats'){
     if(near(x,center,165)&&near(y,738,46))return 'closeStats';
    }else{
@@ -526,9 +886,8 @@ export class Menu {
    return null;
   }
   if(this.home){
-   if(near(y,405,45))return venues.find((_,i)=>near(x,venueX(i),99))||null;
    if(near(x,center,238)&&near(y,545,77))return 'start';
-   if(near(y,739,56)){if(near(x,505,145))return 'quick';if(near(x,836,145))return 'collection';if(near(x,1167,145))return 'settings'}
+   if(near(y,739,56))for(const [key,cx] of shortcuts)if(near(x,cx,124))return key;
    return null;
   }
   if(near(y,skillY,80)){
@@ -539,19 +898,53 @@ export class Menu {
   return this.gameHit(x,y);
  }
  private activate(key:Button){
-  if(key.startsWith('marble')){this.progress.equip(marbles[Number(key.slice(6))].id);return}
-  if(key.startsWith('upgrade')){if(this.progress.choose(Number(key.slice(7)))){this.modal='';this.gameClick('again')}return}
+  this.requestId++;this.requestedVenue=null;this.loadingHint='';
+  if(key.startsWith('page')){
+   const page=Number(key.slice(4));
+   this.openClass(page,page*seniorSlot+1);return;
+  }
+  if(key.startsWith('classmate')){this.inspected=Number(key.slice(9));return}
+  if(key.startsWith('marble')){const m=boxSlots[Number(key.slice(6))];if(m)this.progress.equip(m.id);return}
+  if(key.startsWith('upgrade')){
+   if(!this.progress.choose(Number(key.slice(7))))return;
+   if(this.progress.bossWon){
+    // Save the chosen card before the first crossing. A failed request can resume on the home screen.
+    this.loadSelection(this.progress.venue,'cross');
+   }else this.showChapter();
+   return;
+  }
 
   switch(key){
    case 'shop':case 'classroom':case 'court':case 'yard':
-    this.venue=key;this.switchVenue(key);this.sound.select(key);break;
-   case 'start':this.progress.start();this.setHome(false);break;
-   case 'quick':this.progress.leave();this.setHome(false);break;
+    this.loadSelection(key,'quick');break;
+   case 'start':
+    if(this.progress.resumable)this.loadSelection(this.resumeVenue,'start');
+    else this.loadSelection('classroom','new');
+    break;
+   case 'restart':this.loadSelection('classroom','new');break;
+   case 'stay':this.modal='';break;
+   case 'spend':
+    this.progress.finish('red');
+    if(this.progress.resumable)this.showChapter();else this.showReport();
+    break;
+   case 'enter':this.loadSelection(this.venue,'enter');break;
+   case 'quick':this.modal='venues';break;
+   case 'book':{
+    this.fromIntro=this.modal==='intro';this.modal='book';
+    const slot=this.fromIntro?this.progress.newClassmate||this.progress.character:this.progress.character;
+    this.openClass(slot?chapterIndex(slot):0,slot);break;
+   }
+   case 'closeBook':
+    this.photoRequest++;this.modal=this.fromIntro?'intro':'';break;
+   case 'deploy':
+    if(this.photoError)this.openClass(this.page,this.inspected);
+    else if(this.photoFrames.has(this.inspected))this.progress.selectCharacter(this.inspected);
+    break;
    case 'collection':this.modal='collection';break;
    case 'closeCollection':this.modal='';break;
    case 'stats':this.modal='stats';break;
    case 'closeStats':this.modal='';break;
-   case 'home':this.modal='';this.setHome(true);break;
+   case 'home':this.modal='';this.progress.leave();this.selectVenue(this.quickVenue);this.setHome(true);break;
    case 'done':this.open(false);break;
    case 'settings':case 'gear':this.open(true);break;
    case 'music':case 'effects':{
@@ -569,6 +962,19 @@ export class Menu {
   this.draw();
  }
  update(dt:number){
+  if(this.comic){
+   if(this.comic.update(dt,this.width,this.height))this.finishComic();
+   return;
+  }
+  if(this.opening){
+   if(this.opening.update(dt,this.width,this.height))this.finishOpening();
+   return;
+  }
+  if(this.ending){
+   if(this.ending.update(dt,this.width,this.height))this.finishEnding();
+   return;
+  }
+  this.transition.update(dt,this.width,this.height);
   if(this.modal==='collection')this.previews.forEach((p,i)=>p.glass.showcase(this.homeTime,i,this.depth('marble'+i)));
   const entering=this.home&&!this.settings&&this.homeTime<entranceDuration;
   if(this.home&&!this.settings)this.homeTime+=dt;
@@ -591,7 +997,15 @@ export class Menu {
   if(entering||old!==this.travel)this.draw();
  }
  press(id:number,x:number,y:number){
-  if(this.finger!==-1||this.pending)return true;
+  if(this.comic){this.finishComic();return true}
+  if(this.opening){this.finishOpening();return true}
+  if(this.transition.active){this.transition.skip();return true}
+  if(this.ending){
+   const k=Math.min(this.width/1672,this.height/941);
+   if(near(x,center+this.width/2-127*k,102*k)&&near(y,mid+this.height/2-61*k,48*k))this.finishEnding();
+   return true;
+  }
+  if((this.modal==='upgrades'&&this.requestedVenue)||this.finger!==-1||this.pending)return true;
   if(this.down)this.finish();
   if(this.settings&&near(x,823,207)){
    for(let i=0;i<2;i++)if(near(y,375+i*151,63)){
@@ -601,7 +1015,7 @@ export class Menu {
   const key=this.hit(x,y);
   if(!key)return this.home||this.settings||!!this.modal;
   if(this.modal==='collection'&&key.startsWith('marble')){
-   const i=Number(key.slice(6)),skin=marbles[i].id;
+   const i=Number(key.slice(6)),skin=boxSlots[i].id;
    if((skin==='glass'||skin==='cat'||modelSkins.includes(skin))&&Math.hypot(x-slot(i).x,y-slot(i).y+previewOffset)<86)
     this.turnPreview={i,x,y,dragged:false};
   }

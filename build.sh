@@ -16,7 +16,7 @@ JS
 status=$?
 [[ $status == 36 || $status == 0 ]] || exit "$status"
 if [[ $target == wechatgame ]]; then
-node <<'JS'
+node <<'JS' || exit 1
 const fs=require('fs')
 function update(file,values){
  let path='build/wechatgame/'+file
@@ -25,6 +25,7 @@ function update(file,values){
 update('game.json',{deviceOrientation:'landscape'})
 update('project.config.json',{appid:process.env.WX_APPID||''})
 JS
+node tools/pack-wechat.cjs || exit 1
 elif [[ $target == web-mobile ]]; then
 node <<'JS'
 const fs=require('fs'),file='build/web-mobile/src/settings.json'

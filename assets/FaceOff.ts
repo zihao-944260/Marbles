@@ -1,3 +1,4 @@
+import {characters} from './Characters';
 import {Color,Graphics,Label,Node,Texture2D,Sprite,SpriteFrame,Rect,UITransform} from 'cc';
 import {coverPop,duelMotion,duelBeats,sweepTime,duelDuration} from './Acting';
 import {layer,paintField,polygon} from './Teacher';
@@ -58,8 +59,11 @@ export class FaceOff {
  private stage:Node;
  private field:Node;
  private eyes:Node[]=[];
+ private portraits:Sprite[]=[];
+ private eyeFrames:SpriteFrame[]=[];
  private hands:Sprite[]=[];
  private frames:SpriteFrame[]=[];
+ private passive:Label;
  private word:Label;
  private banner:Node;
  private letters:Label[]=[];
@@ -77,6 +81,13 @@ export class FaceOff {
    }
   }
   const size=faces.width/4;
+  // Each front set begins with the straight-on idle portrait. Last set is rear views.
+  for(let row=0;row<faces.height/size-2;row+=2){
+   const tile=new SpriteFrame();
+   tile.texture=faces;
+   tile.rect=new Rect(.255*size,(row+.422)*size,.51*size,.208*size);
+   this.eyeFrames.push(tile);
+  }
   for(let i=0;i<2;i++){
    const panel=layer(stage,'Captain eyes');
    this.eyes.push(panel);
@@ -84,16 +95,26 @@ export class FaceOff {
    for(const [k,c] of [[1.12,ink],[1.06,ivory],[1,ink]] as const)
     polygon(frame,c,-270*k,-106*k,270*k,-106*k,270*k,106*k,-270*k,106*k);
    const sprite=layer(panel,'Expression').addComponent(Sprite);
-   const tile=new SpriteFrame();
-   tile.texture=faces;
-   tile.rect=new Rect(.232*size,((i?0:2)+.422)*size,.55*size,.232*size);
-   sprite.sizeMode=Sprite.SizeMode.CUSTOM;sprite.spriteFrame=tile;
+   this.portraits.push(sprite);
+   sprite.sizeMode=Sprite.SizeMode.CUSTOM;sprite.spriteFrame=this.eyeFrames[i];
    sprite.node.getComponent(UITransform).setContentSize(524,200);
    const edge=layer(panel,'Team trim').addComponent(Graphics);
    polygon(edge,cloth[i],-264,-121,264,-117,254,-104,-265,-104);
    polygon(edge,ink,-264,103,-247,103,-264,59);
    polygon(edge,ink,264,-102,238,-102,264,-42);
   }
+  const ribbon=layer(this.eyes[0],'Player passive');
+  ribbon.setPosition(22,-112);
+  const badge=ribbon.addComponent(Graphics);
+  polygon(badge,ink,-183,31,183,31,158,-32,-198,-32);
+  polygon(badge,cloth[0],-178,25,174,25,153,-25,-188,-25);
+  polygon(badge,sun,-178,25,-65,25,-82,-25,-188,-25);
+  const title=layer(ribbon,'Passive').addComponent(Label);
+  title.string='被动';title.fontSize=30;title.lineHeight=42;title.isBold=true;title.color=ink;
+  title.node.setPosition(-126,0);
+  this.passive=layer(ribbon,'Ability').addComponent(Label);
+  this.passive.fontSize=34;this.passive.lineHeight=46;this.passive.isBold=true;this.passive.color=ivory;
+  this.passive.node.setPosition(44,0);
   this.impact=layer(stage,'Contact');
   const lines=this.impact.addComponent(Graphics);
   for(let j=0;j<20;j++){
@@ -129,6 +150,21 @@ export class FaceOff {
    this.letters.push(letter);
   }
   this.hide();
+ }
+ addEyes(faces:Texture2D,firstSlot:number,centers:readonly number[]=[]){
+  const size=faces.width/4;
+  for(let row=0;row<faces.height/size;row+=2){
+   const tile=new SpriteFrame();
+   tile.texture=faces;
+   const center=centers[row/2]??.464;
+   tile.rect=new Rect(.255*size,(row+center-.104)*size,.51*size,.208*size);
+   this.eyeFrames[firstSlot+row/2]=tile;
+  }
+ }
+ setRival(slot:number,player=0){
+  this.passive.string=characters[player].skill;
+  this.portraits[0].spriteFrame=this.eyeFrames[player];
+  this.portraits[1].spriteFrame=this.eyeFrames[slot];
  }
  hide(){this.stage.active=false}
  draw(duel:ReturnType<typeof toss>,t:number,width:number,height:number){

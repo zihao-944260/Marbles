@@ -1,7 +1,10 @@
 import {Prop} from './Dynamics';
+import {yardKinds,yardModel} from './YardModels';
 
 // Small enamel objects built in desk coordinates. Pack unlit colours in the
 // normal channel so all the solid pieces can share a single mesh and material.
+const outdoorKinds={...yardKinds,puddle:0,tennis:1,cone:2,baton:3};
+function isYardKind(kind:Prop['kind']):kind is keyof typeof yardKinds{return kind in yardKinds}
 type Pt=[number,number,number];
 type Place=(x:number,y:number,z:number)=>{x:number,y:number,z:number};
 export function schoolSupplies(world:Place,layout:Prop[],shadow=false){
@@ -37,113 +40,81 @@ export function schoolSupplies(world:Place,layout:Prop[],shadow=false){
    });
    a.forEach(([l,h],i)=>{const [m,n]=a[(i+1)%a.length];indices.push(l,m,h,h,m,n)});
   }
-  if(shadow){
-   // Contact patches follow the footprint on the plane, not the widest part above it.
-   if(p.kind==='top'||p.kind==='melon'||p.kind==='tennis'||p.kind==='cone'||p.kind==='cup'){
-    const [foot,body,height]={top:[8,57,62],melon:[33,70,46],tennis:[16,42,42],
-     cone:[53,38,28],cup:[42,47,49]}[p.kind];
-    for(const k of [1,1.13,1.28]){
-     const r=k*foot;
-     face(ring(r,r,r,1+(k-1)*2),0x20182a);
+  // Both outdoor shaders read local normals and two material IDs.
+  if(isYardKind(p.kind)||p.kind==='puddle'||p.kind==='tennis'||p.kind==='cone'||p.kind==='baton'){
+   const kind=outdoorKinds[p.kind];
+   function point(pos:Pt,n:Pt,part=0){
+    const i=vertex(pos,0);
+    normals[3*i]=n[0];normals[3*i+1]=n[1];normals[3*i+2]=n[2];
+    uvs[2*i]=kind;uvs[2*i+1]=part;
+    return i;
+   }
+   if(shadow||p.kind==='puddle'){
+    if(shadow&&p.kind==='puddle')continue;
+    // Extend the quad for soft shadow falloff or detached beads. Keep
+    // the water above the playing surface but below the shadows.
+    const z=shadow?1.2:.55;
+    // The whip top and mug cast a longer shadow than the other props.
+    const margin=p.kind==='top'||p.kind==='cup'?96:68;
+    const w=p.w+(shadow?margin:24),h=p.h+(shadow?margin:24);
+    const part=p.kind==='melon'&&p.tint===1?5:0;
+    const i=point([-w,-h,z],[0,0,1],part);
+    point([w,-h,z],[0,0,1],part);point([w,h,z],[0,0,1],part);point([-w,h,z],[0,0,1],part);
+    indices.push(i,i+1,i+2,i,i+2,i+3);
+    continue;
+   }
+   if(isYardKind(p.kind)){
+    yardModel(p.kind,point,indices,p.kind==='melon'&&p.tint===1);
+    continue;
+   }
+   const steps=36;
+   function join(start:number){
+    for(let i=0;i<steps;i++){
+     const a=start+i,b=start+(i+1)%steps;
+     indices.push(a,b,a+steps,b,b+steps,a+steps);
     }
-    for(const k of [.94,1.04]){
-     const r=body*k;
-     face(ring(r,r,r,1.8+k*.15,height*.52,height*.29),0x302636);
+   }
+   if(p.kind==='tennis'){
+    const start=positions.length/3;
+    for(let j=0;j<=22;j++){
+     const lat=Math.PI*(j/22-.5),r=Math.cos(lat),z=Math.sin(lat);
+     for(let i=0;i<steps;i++){
+      const a=i*2*Math.PI/steps,x=r*Math.cos(a),y=r*Math.sin(a);
+      point([p.r*x,p.r*y,p.r*(1+z)],[x,y,z]);
+     }
+     if(j)join(start+(j-1)*steps);
     }
     continue;
    }
+   // Revolve each profile segment separately for crisp bevels, rubber
+   // collars and recessed openings. Each row labels the following band.
+   const tube=p.kind==='baton';
+   const profile=tube?
+    [[0,-76,3],[16,-88,3],[16,-95,2],[18,-96,2],[21,-96,2],[23,-93,1],
+     [23,-87,2],[21,-85,0],[21,85,2],[23,87,1],[23,93,2],[21,96,2],
+     [18,96,2],[16,95,3],[16,88,3],[0,76,3]]:
+    [[0,1,1],[51,1,1],[54,4,1],[54,10,1],[51,13,1],[45,13,0],
+     [43,16,0],[36,17,0],[33,20,0],[12,88,0],[12,94,0],[10,96,0],
+     [7,96,3],[6,94,3],[6,79,3],[0,79,3]];
+   for(let j=1;j<profile.length;j++){
+    const [r,h,part]=profile[j-1],[r2,h2]=profile[j];
+    const len=Math.hypot(h2-h,r2-r),nr=(h2-h)/len,nh=(r-r2)/len;
+    const start=positions.length/3;
+    for(const [radius,height] of [profile[j-1],profile[j]]){
+     for(let i=0;i<steps;i++){
+      const a=i*2*Math.PI/steps,x=Math.cos(a),y=Math.sin(a);
+      if(tube)point([height,radius*x,23+radius*y],[nh,nr*x,nr*y],part);
+      else point([radius*x,radius*y,height],[nr*x,nr*y,nh],part);
+     }
+    }
+    join(start);
+   }
+   continue;
+  }
+  if(shadow){
    const step=['books','case','eraser','tape'].includes(p.kind)?8:3;
    for(let i=0;i<3;i++)face(ring(p.w+3*i,p.h+3*i,p.r+3*i,1+i*.05,step*(1+i),step*.625*(1+i)),0x361626);
    continue;
-  }
-  const circle=(r:number,z:number)=>ring(r,r,r,z);
-  function lathe(profile:number[][]){
-   for(let i=1;i<profile.length;i++){
-    const [r,z,col]=profile[i-1],[r2,z2]=profile[i];
-    band(circle(r,z),circle(r2,z2),col);
-   }
-   const [r,z,col]=profile[profile.length-1];face(circle(r,z),col);
-  }
-  if(p.kind==='puddle'){
-   // A shallow irregular sky reflection with two broken ripple rings.
-   for(const [d,z,col] of [[0,1,0x175476],[3,1.2,0xb7ebf4],[6,1.5,0x4babc9],[13,1.7,0x65c9df]]){
-    const wave=(a:number):Pt=>{
-     const r=1+.055*Math.sin(5*a)+.075*Math.cos(3*a);
-     return [(111-d)*Math.cos(a)*r,(64-d)*Math.sin(a)*r,z];
-    };
-    for(let i=0;i<48;i++)face([[0,0,z],wave(i*Math.PI/24),wave((i+1)*Math.PI/24)],col);
-   }
-   for(const [x,y,w] of [[-60,-20,21],[-29,-29,12],[47,26,23],[61,17,9]])
-    face(ring(w,2,2,2,x,y),0xf3ffff);
-   for(const r of [14,25]){
-    const ripple=(a:number,d:number):Pt=>[24+d*Math.cos(a),-10+d*Math.sin(a),2.1];
-    for(let i=0;i<24;i++)if(i%12<9){
-     const a=i*Math.PI/12,b=a+Math.PI/12;
-     face([ripple(a,r),ripple(b,r),ripple(b,r+2),ripple(a,r+2)],0xc8f6ff);
-    }
-   }
-   continue;
-  }
-  if(p.kind==='cone'){
-   lathe([[54,1,ink],[54,8,0xff4b12],[50,13,0xfa3b0a],[36,14,0xff5b15],[29,35,cream],
-    [24,51,0xff5312],[17,72,cream],[13,85,0xff4c0b],[10,95,ink]]);
-   face(circle(6,96),0x6d220f);continue;
-  }
-  if(p.kind==='tennis'){
-   lathe([[12,1,0x616f14],[32,14,0x97b82c],[42,40,0xd3e53d],[37,60,0xe9f550],[25,74,0xe9f550],[8,82,0xf9fc85]]);
-   for(const sign of [-1,1]){
-    const seam=(i:number,d:number):Pt=>{
-     const y=i*3,x=sign*(13+.014*y*y+d);
-     return [x,y,41+Math.sqrt(Math.max(0,42*42-x*x-y*y))];
-    };
-    for(let i=-10;i<10;i++)face([seam(i,0),seam(i,5),seam(i+1,5),seam(i+1,0)],0xfffdf3);
-   }
-   continue;
-  }
-  if(p.kind==='baton'){
-   for(const [w,h,z,c] of [[96,23,1,ink],[96,23,19,0x9b1830],[94,21,29,0xfb3145],[92,14,38,0xff5760]]){
-    const edge=ring(w,h,7,z);
-    if(z>1)band(ring(w,h,7,z===19?1:z-11),edge,c);
-    face(edge,c);
-   }
-   for(const x of [-69,-57,57,69])face(ring(4,15,2,39,x),cream);
-   face(ring(45,2,2,39,0,-8),0xffdbbb);continue;
-  }
-  if(p.kind==='top'){
-   lathe([[6,1,ink],[11,16,0x933814],[44,40,0xf0872b],[61,56,ink],[61,61,0xb62a15],[57,71,0xfda62b],[48,75,0xffcb59]]);
-   for(const [r,z,c] of [[46,76,ink],[42,77,0xe5431e],[34,78,cream],[28,79,0x169187],[19,80,0xffbd4e]])
-    face(circle(r,z),c);
-   for(let i=0;i<3;i++){
-    const a=i*2*Math.PI/3;
-    face(ring(5,5,5,81,31*Math.cos(a),31*Math.sin(a)),ink);
-   }
-   lathe([[12,81,0x893714],[12,108,0xf7bf72]]);continue;
-  }
-  if(p.kind==='melon'){
-   lathe([[31,1,0x134430],[61,22,0x258338],[72,48,0x499e35],[72,55,0xbbe268]]);
-   face(circle(66,56),cream);face(circle(60,57),0xf83b43);
-   for(let i=0;i<14;i++){
-    const a=i*2.4,r=19+i*2.55;
-    face(ring(2.7,5,2.7,58,r*Math.cos(a),r*Math.sin(a)),ink);
-   }
-   continue;
-  }
-  if(p.kind==='cup'){
-   band(ring(20,22,15,19,50),ring(20,22,15,26,50),0x234e87);
-   band(ring(20,22,15,26,50),ring(12,14,9,27,50),cream,false);
-   lathe([[41,1,ink],[44,6,0xf8edcb],[47,58,0x194f90],[50,60,0x2566a3],[50,66,0xfff8de]]);
-   face(circle(43,67),0xb88247);face(circle(39,68),0xc27927);
-   face(ring(10,2,2,69,-17,-21),cream);continue;
-  }
-  if(p.kind==='fan'){
-   face(ring(8,65,5,7,0,34),0x713916);face(ring(5,65,4,8,0,34),0xcc7620);
-   for(const [r,z,c] of [[65,10,0x793e1b],[61,11,0xebaa45],[56,12,0xffde87]])
-    face(ring(r,r,r,z,0,-18),c);
-   for(let i=-6;i<=6;i++){
-    const a=i*.214,x=110*Math.cos(a)*Math.sin(a),y=37-110*Math.cos(a)**2;
-    face([[-2,38,13],[x-1,y,13],[x+1,y,13],[2,38,13]],0xd38a34);
-   }
-   face(ring(10,7,3,14,0,44),0xd33817);continue;
   }
   if(p.kind==='milk'){
    // Blue carton, folded ends, a spotted cow and a striped drinking straw.

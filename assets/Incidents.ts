@@ -10,11 +10,11 @@ export function chooseLender(count:number,previous:number,random=Math.random){
  return skip&&index>=previous?index+1:index;
 }
 
-export function loanSpot(balls:Piece[],props:Prop[],random:(()=>number)|null=Math.random){
+export function loanSpot(balls:Piece[],props:Prop[],random:(()=>number)|null=Math.random,recipient?:number){
  const count=[0,0];
  for(const b of balls)if(!b.fall)count[b.red]++;
- if(count[0]===count[1])return null;
- const side=+(count[0]>count[1]);
+ if(recipient===undefined&&count[0]===count[1])return null;
+ const side=recipient??+(count[0]>count[1]);
  const ball=balls.find(b=>b.red===side&&b.fall);
  if(!ball)return null;
  // Probe without rolling during event selection. Only use the far half if necessary.
@@ -40,15 +40,48 @@ export class Events {
  private remaining:Incident[]=[];
  private budget=0;
  private due=0;
- reset(outside=false){
+ private cleaning=false;
+ private regularBump=false;
+ private support=false;
+ private blueSupport=false;
+ private fang=false;
+ // Fang's one teammate return is independent of the score and the random event clock.
+ teammate(balls:Piece[],props:Prop[]){
+  if(!(this.support||this.blueSupport)||!balls.some(b=>b.red&&!b.fall)||!balls.some(b=>!b.red&&!b.fall))return null;
+  if(this.blueSupport){
+   const blue=loanSpot(balls,props,Math.random,0);
+   if(blue){this.blueSupport=false;return blue}
+  }
+  if(!this.support)return null;
+  const spot=loanSpot(balls,props,Math.random,1);
+  if(spot)this.support=false;
+  return spot;
+ }
+ reset(outside=false,stage=0,blueSupport=false){
+  this.blueSupport=blueSupport;
+  this.support=this.fang=stage===17;this.cleaning=stage===4;this.regularBump=stage===8;
   this.remaining=outside?[Incident.Bump,Incident.Loan,Incident.Sweat]:[0,1,2,3,4,5];
   this.budget=1+Math.floor(Math.random()*3);
-  this.due=2+Math.floor(Math.random()*3);
+  if(stage===3)this.remaining=this.remaining.filter(id=>id!==Incident.Teacher);
+  this.due=this.cleaning||this.regularBump?2:2+Math.floor(Math.random()*3);
  }
  draw(round:number,balls:Piece[],props:Prop[]){
-  if(!this.budget||round<this.due)return null;
+  if(round<this.due)return null;
+  if(this.regularBump){this.due=round+2;return Incident.Bump}
+  if(this.cleaning){
+   // Alternate cleanup and table bumps until the last piece of stationery is gone.
+   if(round>8)return null;
+   this.due=round+1;
+   if(round%2===0&&props.some(p=>!p.fall))return Incident.Sweep;
+   if(round%2===1)return Incident.Bump;
+   return null;
+  }
+  if(!this.budget)return null;
   const options=this.remaining.filter(id=>{
-   if(id===Incident.Loan)return !!loanSpot(balls,props,null);
+   if(id===Incident.Loan){
+    const spot=loanSpot(balls,props,null);
+    return !!spot&&(!this.fang||!spot.ball.red);
+   }
    if(id===Incident.Sweep)return props.some(p=>!p.fall);
    return true;
   });
@@ -91,6 +124,10 @@ export const sweepDuration=1.5;
 export function sweepFront(age:number){
  const t=Math.min(1,Math.max(0,age/1.37));
  return -1080+2920*(t*.64+.36*t*t);
+}
+export function sweepBatch(props:Prop[],partial:boolean){
+ const rest=props.filter(p=>!p.fall).sort((a,b)=>a.x-b.x);
+ return partial?rest.slice(0,Math.ceil(rest.length/2)):rest;
 }
 export function sweepProps(props:Prop[],age:number,dt:number){
  const edge=sweepFront(age);

@@ -1,0 +1,11 @@
+# 院子道具材质
+
+用内置 imagegen 生成一张材质图，转为 512 × 512 的 JPEG 存放在 `assets/chapter4/yard-surfaces.jpg`。四个区域按行分别为西瓜切面、外皮、木纹、茶缸花纸。模型、光照和动画由 Cocos 实时绘制。
+
+## 生成提示词
+
+Create ONE square 2x2 PBR base-color texture atlas for an original video game. Four equally sized square photographic material scans aligned exactly on the midlines of the square canvas. Each material is flat and directly faces the camera. The four textures abut, fill all pixels, no gutters, no borders, no writing, no typography. Real analog surface details, not vector graphics. Soft even cross-polarized lighting, orthographic, no cast shadows or perspective.
+TOP LEFT square: a single complete perfectly circular cross section through a fresh ripe red watermelon, seen exactly straight down, cut face filling the square inscribed circle edge to edge. Thin off-white pith, dark green skin perimeter. Rosy watermelon flesh with real irregular crystalline fibrous structures, watery highlights, natural subtle cracks and a few large scattered dark brown-black teardrop seeds in natural irregular clusters. No wedges missing. Fill corners outside the circle in dark green.
+TOP RIGHT square: entire square filled edge-to-edge with a flat macro scan of outdoor green watermelon peel unwrapped to a rectangle; dark forest green branching mottled stripes running vertically top to bottom over a muted olive and pale green field. About five distinct irregular stripes, dusty organic mottling. No cut flesh.
+BOTTOM LEFT square: warm chestnut-brown vintage worn oiled hardwood surface with visible wavy horizontal wood grain, small dings, scratches and signs of handling, subtle dark knots and amber streaks, one seamless surface filling this square with no plank edges.
+BOTTOM RIGHT square: a square scan of an old Chinese ivory white enameled metal surface. In the center a large 1960s vintage Chinese transfer print bouquet of one dominant vermilion red peony, a smaller pink peony, buds, two sprigs of dark green leaves and fine stems. Overglaze decal slightly faded and chipped, original subtle lithograph detail. Print fills 80% of its square, surrounded on all sides by creamy ivory enamel with a few tiny dark chips. No lettering whatsoever. Flat pattern only. No cup shape or handle.

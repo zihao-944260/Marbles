@@ -387,6 +387,8 @@ CCProgram cavity-fs %{
     vec2 uv=vec2(.5,.61)+shift+ray.xy*vec2(.38,-.52);
     vec3 backdrop=texture(classroom,clamp(uv,.005,.995)).rgb;
     vec3 tint=params.x<2.?vec3(.022,.42,.88):(params.x<5.?vec3(.017,.22,.47):(params.x<6.5?vec3(.31,.057,.68):vec3(.96,.19,.018)));
+    if(params.x>10.5)tint=vec3(.015,.57,.33);
+    else if(params.x>9.5)tint=vec3(.05,.085,.48);
     vec3 filtered=backdrop*(tint+.13)*vec3(.36,.53,.69);
     float haze=.14+.17*(1.-z)+.12*max(0.,normal.y);
     if(params.x>5.5)haze+=.52*pow(z,6.);
@@ -447,7 +449,26 @@ CCProgram core-vs %{
     vec3 p=a_position;
     float part=floor(a_texCoord.x),u=fract(a_texCoord.x),v=a_texCoord.y;
     float t=flow.x,e=flow.y;
-    if(params.x<2.){
+    if(params.x>10.5){
+      if(part>3.5)p.y+=.084*sin(2.*t+8.*p.x);
+      else{
+        mat2 tilt=spin(.27+.12*sin(t));
+        p.xy=tilt*p.xy;normal.xy=tilt*normal.xy;
+      }
+    }else if(params.x>9.5){
+      mat2 swirl=spin(t*(part>2.5?.42:.84));
+      p.xy=swirl*p.xy;normal.xy=swirl*normal.xy;
+      p.z+=.045*sin(t*2.6+6.*p.x+5.*p.y);
+    }else if(params.x>8.5){
+      if(part>1.5){
+        p.y+=.135*sin(t*2.2+14.*p.x+5.*p.z);
+      }else{
+        mat2 twist=spin(.24*t+.12*sin(t));
+        p.xy=twist*p.xy;normal.xy=twist*normal.xy;
+        mat2 slant=spin(.38*sin(.93*t));
+        p.xz=slant*p.xz;normal.xz=slant*normal.xz;
+      }
+    }else if(params.x<2.){
       float wave=.106*sin(6.*p.x-1.8*t+2.*p.z)+.051*sin(10.*p.z+1.6*t+4.*p.x);
       if(part<1.5){
         p.y+=wave*(1.+.4*e)*smoothstep(-.62,.0,p.y);
@@ -528,7 +549,41 @@ CCProgram core-fs %{
     float light=.82+.41*v_depth;
     float opacity=1.;
     vec3 col;
-    if(params.x<2.){
+    if(params.x>10.5){
+      float gleam=pow(min(1.,abs(v_light.z)),17.);
+      float dist=part<.5?v:(part<1.5?1.:abs(u*2.-1.));
+      float streak=.5+.5*sin(40.*u+1.4*sin(17.*v));
+      vec3 pulp=mix(vec3(1.24,.025,.055),vec3(1.4,.23,.19),.28*streak+.42*(1.-dist));
+      vec3 peel=mix(vec3(.008,.29,.045),vec3(.34,1.04,.032),smoothstep(.2,.84,streak));
+      col=mix(pulp,vec3(1.15,1.22,.63),smoothstep(.735,.79,dist));
+      col=mix(col,peel,smoothstep(.84,.87,dist))+.13*gleam;
+      if(part>2.5)col=vec3(.054,.008,.018)+.16*gleam;
+      if(part>3.5)col=vec3(.65,1.16,.69)+.52*gleam;
+    }else if(params.x>9.5){
+      float gleam=pow(min(1.,abs(v_light.z)),16.);
+      float rim=pow(1.-min(1.,abs(v_light.x)),2.);
+      if(part<.5){
+        col=mix(vec3(1.6,1.5,.91),vec3(1.,.4,.04),rim);
+      }else if(part<2.5){
+        float stream=.5+.5*sin(32.*v+4.*sin(7.*u-2.*t));
+        col=mix(vec3(.12,.045,.53),vec3(.0,.86,.94),.28+.32*stream+.36*v);
+        col+=vec3(.5,.82,1.)*(smoothstep(.78,1.,v)+.55*rim+.52*gleam);
+      }else{
+        col=vec3(.28,.86,1.)+gleam+.52*rim;
+      }
+    }else if(params.x>8.5){
+      float shine=pow(min(1.,abs(v_light.z)),12.);
+      if(part<.5){
+        float pith=1.-smoothstep(.0,.08,min(min(u,1.-u),min(v,1.-v)));
+        float pulp=.5+.5*sin(38.*u+3.*sin(v*5.)+t);
+        col=mix(vec3(1.,.19,.008),vec3(1.28,.64,.045),.58*v+.21*pulp);
+        col=mix(col,vec3(1.3,1.1,.55),pith)+.24*shine;
+      }else if(part<1.5){
+        col=mix(vec3(.94,.065,.003),vec3(1.4,.91,.24),.5+.5*sin(v*6.283));
+      }else{
+        col=vec3(1.18,.59,.05)+vec3(.25,.54,.86)*(.55+shine);
+      }
+    }else if(params.x<2.){
       float edge=pow(1.-min(1.,abs(v_light.x)),2.);
       float spec=pow(min(1.,abs(v_light.z)),26.);
       float refraction=.5+.5*sin(9.*p.x+3.*sin(6.*p.z+t)-1.4*t+3.*v_light.x);
