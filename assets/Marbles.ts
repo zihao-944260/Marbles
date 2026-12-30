@@ -1,3 +1,4 @@
+import {AimArt,animateAim,drawAim} from './ComicAim';
 import {RivalTalk} from './RivalLines';
 import {rageFire} from './ComicScene';
 import {characters} from './Characters';
@@ -21,7 +22,7 @@ import {schoolSupplies} from './Stationery';
 import {Menu,GameButton} from './Menu';
 import {Sound} from './Sound';
 import {toss,Match,Planner,Skill,names,maxSpeed,rageFull} from './Match';
-import { _decorator, Component, Quat, Node, Camera, Rect, MeshRenderer, Material, EffectAsset, resources,
+import { _decorator, game, Game, Component, Quat, Node, Camera, Rect, MeshRenderer, Material, EffectAsset, resources,
  Texture2D, primitives, utils, Vec3, Vec4, Layers, view, ResolutionPolicy, Graphics, Color, UITransform, Label, input, Input, EventTouch, sys } from 'cc';
 declare const wx: {getMenuButtonBoundingClientRect?:()=>{left:number},getWindowInfo?:()=>{windowWidth:number}};
 import {Acting,Motion,Pose,duelDuration,duelBeat,sweepTime,challenger,flyIn,faceOffDuration} from './Acting';
@@ -119,6 +120,10 @@ export class Marbles extends Component{
  private delta=new Quat();private axis=new Vec3();
  private pool:Ball[]=[];
  private balls:Ball[]=[];private g:Graphics;private banner:Label[];private counts:Label[]=[];private rageWords:Label[]=[];
+ private status:Graphics;
+ private statusKey='';
+ private guide:Graphics;
+ private lastAim:{ball:Ball,dx:number,dy:number,power:Skill,cancel:boolean,art:AimArt,fullAt:number}=null;
  private t=0;private match=new Match();
  private ai:Planner=null;private aimTime=-1;private turnTime=0;
  private title:Label;private summary:Label;private replay:Label;
@@ -330,7 +335,13 @@ export class Marbles extends Component{
   const lips=[deskLip,freezerLip].map(lip=>this.mesh('Spectator desk lip',wood,lip.reduce((v,a,i)=>{if(!(i%2))v.push((a-mid)*2060/F,(cy-lip[i+1])*2060/F,-2060);return v},[] as number[]),lip.map((v,i)=>v/(i%2?H:W)),cut(lip)));
   const hudStart=this.node.children.length;
   this.burst=this.label(0,0,69);this.burst.color=new Color(255,228,87);this.burst.node.angle=12;
-  let overlay=new Node('Aim and sparks');overlay.layer=Layers.Enum.UI_2D;overlay.parent=this.node;overlay.addComponent(UITransform);this.g=overlay.addComponent(Graphics);
+  const layer=(name:string)=>{
+   const node=new Node(name);node.layer=Layers.Enum.UI_2D;node.parent=this.node;
+   node.addComponent(UITransform);return node.addComponent(Graphics);
+  };
+  this.status=layer('Scores and skills');
+  this.guide=layer('Aim guide');
+  this.g=layer('Events and sparks');
   this.counts=[0,1].map(()=>{
    const l=this.label(0,0,72);l.isItalic=true;l.outlineWidth=7;return l;
   });
@@ -363,7 +374,7 @@ export class Marbles extends Component{
   this.summary=this.label(mid,477,33);
   this.replay=this.label(mid,587,43);this.replay.string='再来一局';this.replay.outlineWidth=0;this.replay.color=new Color(53,26,16);
   const hud=this.node.children.slice(hudStart);
-  this.arenaUI.push(...hud.filter(n=>n!==overlay));
+  this.arenaUI.push(...hud.filter(n=>n!==this.g.node));
   const sphere=utils.createMesh(primitives.sphere(R,{segments:40}));
   for(let i=0;i<(maxTeam+1)*2;i++){
    const red=+(i>maxTeam);
@@ -421,10 +432,13 @@ export class Marbles extends Component{
    if(this.progress.character>seniorSlot)this.portraitSheet(chapterIndex(this.progress.character)).catch(error=>console.warn('Portrait unavailable',error));
    if(this.progress.resumable)this.preloadNextChapter();
   },0);
+  game.on(Game.EVENT_HIDE,this.interruptTouch,this);
   input.on(Input.EventType.TOUCH_START,this.press,this);input.on(Input.EventType.TOUCH_MOVE,this.move,this);
   input.on(Input.EventType.TOUCH_END,this.release,this);input.on(Input.EventType.TOUCH_CANCEL,this.cancel,this);
  }
- onDestroy(){input.off(Input.EventType.TOUCH_START,this.press,this);
+ onDestroy(){
+  game.off(Game.EVENT_HIDE,this.interruptTouch,this);
+  input.off(Input.EventType.TOUCH_START,this.press,this);
 input.off(Input.EventType.TOUCH_MOVE,this.move,this);
 input.off(Input.EventType.TOUCH_END,this.release,this);
 input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();this.yard?.destroy();this.yardShadow?.destroy();this.sports?.destroy();this.sportsShadow?.destroy();this.pool.forEach(b=>{b.glass.destroy();b.shadow.destroy()});this.menu?.destroy();this.cores?.destroy();this.particles.forEach(p=>p.mat.destroy());this.models.forEach(mesh=>mesh.destroy());this.propPaint.forEach(mat=>mat.destroy())}
@@ -442,6 +456,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   // A resumed final can lack the middle chapters. Never block the match on the group photo.
   if(stage===chapter.length)for(let i=1;i<chapters.length-1;i++)
    this.portraitSheet(i).catch(error=>console.warn('Optional class photo unavailable',error));
+  this.statusKey='';this.status.clear();this.guide.clear();this.lastAim=null;
   this.faceOff?.setRival(this.rivalSlot,home?0:run.character);
   this.menu.setAim();
   const previous=this.match.layout;
@@ -458,7 +473,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   const start=home?null:opening(previous,Math.random,this.menu.venue,stage?run.level.count:0,!!this.match.boosts.extra,stage);
   if(start)this.sizes=start.teams.map(team=>team.length);
   this.match.layout=start?start.layout:previous;
-  this.rollingProps.clear();
+  this.rollingProps.clear();this.previous.clear();
   this.cups=[];
   if(start&&this.menu.venue==='yard'){
    this.topAngle=0;this.daylight.y=0;
@@ -516,28 +531,48 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
  // Each book has its own transform from the beginning. Splitting the stack
  // changes its owner without rebuilding geometry during a shot.
  private spinningTop:Node=null;
+ // Keep the final two physics samples for drawing between ticks. Never feed
+ // interpolated positions back into collisions, the planner or the next shot.
+ private previous=new Map<Body|Prop,{x:number,y:number,fall:number,angle:number,rotation?:Quat}>();
+ private rememberStep(){
+  for(const b of this.balls){
+   let old=this.previous.get(b);
+   if(!old){old={x:0,y:0,fall:0,angle:0,rotation:new Quat()};this.previous.set(b,old)}
+   old.x=b.x;old.y=b.y;old.fall=b.fall;
+   Quat.copy(old.rotation,b.rotation);
+  }
+  for(const p of this.match.layout){
+   let old=this.previous.get(p);
+   if(!old){old={x:0,y:0,fall:0,angle:0};this.previous.set(p,old)}
+   old.x=p.x;old.y=p.y;old.fall=p.fall;old.angle=p.angle;
+  }
+ }
  private drawSupplies(){
   this.spinningTop=null;
   let index=0;
   for(let i=0;i<this.match.layout.length;i++){
    const p=this.match.layout[i];
-   if(p.fall>=.34)continue;
+   const old=this.previous.get(p),alpha=this.remainder/tick;
+   const x=old?old.x+(p.x-old.x)*alpha:p.x,y=old?old.y+(p.y-old.y)*alpha:p.y;
+   const fall=old?old.fall+(p.fall-old.fall)*alpha:p.fall;
+   const angle=old?old.angle+(p.angle-old.angle)*alpha:p.angle;
+   if(fall>=.34)continue;
    const count=p.kind==='books'?p.count:1;
    if(p.kind==='top')this.orientTop();
-   else Quat.fromAxisAngle(this.delta,this.normal,p.angle);
-   const k=1-p.fall*1.8;
+   else Quat.fromAxisAngle(this.delta,this.normal,angle);
+   const k=1-fall*1.8;
    for(let j=-1;j<count;j++){
     const shadow=j<0;
-    if(shadow&&(p.fall||p.kind==='puddle'))continue;
+    if(shadow&&(fall||p.kind==='puddle'))continue;
     const tint=p.kind==='melon'?p.tint:shadow?0:p.kind==='books'?p.tint||bookColor(count,j):p.kind==='cap'?p.tint:p.kind==='eraser'?(i?0xd24438:0x524e95):0;
     const model=this.supplyModel(index++,p,shadow,tint);
     if(!shadow&&p.kind==='top')this.spinningTop=model.node;
     const rolling=!shadow&&this.rolls(p);
-    const pos=world(p.x,p.y,shadow?0:p.z+j*27+(rolling?p.r*k:0));
-    pos.y-=p.fall*p.fall*3100;
+    const pos=world(x,y,shadow?0:p.z+j*27+(rolling?p.r*k:0));
+    pos.y-=fall*fall*3100;
     const roundShadow=shadow&&p.kind!=='cup'&&p.w===p.r&&p.h===p.r&&p.kind!=='tape';
     model.node.setPosition(pos);
-    model.node.setRotation(rolling?this.rollSphere(p):roundShadow?Quat.IDENTITY:this.delta);
+    model.node.setRotation(rolling?this.rollSphere(p,x,y,angle):roundShadow?Quat.IDENTITY:this.delta);
     model.node.setScale(k,k,k);
    }
   }
@@ -546,19 +581,19 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
  private rolls(p:Prop){return p.kind==='tennis'||(p.kind==='melon'&&p.tint===1)}
  // Rotation is visual only. Its origin is the centre of the sphere,
  // independent of the planar spin used to resolve contact impulses.
- private rollSphere(p:Prop){
+ private rollSphere(p:Prop,px:number,py:number,yaw:number){
   let state=this.rollingProps.get(p);
   if(!state){
-   state={x:p.x,y:p.y,angle:p.angle,rotation:this.delta.clone()};
+   state={x:px,y:py,angle:yaw,rotation:this.delta.clone()};
    this.rollingProps.set(p,state);
   }
-  const x=(p.x-state.x)/p.r,y=(p.y-state.y)/p.r,spin=p.angle-state.angle;
+  const x=(px-state.x)/p.r,y=(py-state.y)/p.r,spin=yaw-state.angle;
   const axis=this.axis.set(y,.6*x-.8*spin,-.8*x-.6*spin);
   const angle=axis.length();
   if(angle){
    Quat.fromAxisAngle(this.delta,axis.normalize(),angle);
    Quat.multiply(state.rotation,this.delta,state.rotation);Quat.normalize(state.rotation,state.rotation);
-   state.x=p.x;state.y=p.y;state.angle=p.angle;
+   state.x=px;state.y=py;state.angle=yaw;
   }
   return state.rotation;
  }
@@ -639,10 +674,13 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    this.dx=this.dy=0;this.sound.charge(0);this.acting.stop();
    return;
   }
-  const {x,y}=pt,b=this.picked;
+  const {x,y}=pt;
   this.dx=this.startX-x;this.dy=this.startY-y;
-  const scale=245*this.charge()/(Math.hypot(this.dx,this.dy)||1);
-  this.sound.charge(this.charge());
+  this.trackAim(this.picked);
+ }
+ private trackAim(b:Ball){
+  const q=this.charge(),scale=245*q/(Math.hypot(this.dx,this.dy)||1);
+  this.sound.charge(q);
   this.acting.target(b.red,this.dx*scale,this.dy*scale,b.x,this.t,this.power);
  }
  private charge(){
@@ -658,6 +696,10 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   const q=this.charge(),v=maxSpeed[this.power]*(b.red?this.match.redPower:this.match.power(this.balls.filter(v=>!v.red&&!v.fall).length,this.power,q))*this.match.limit*q*(.55+.45*q);
   const k=v/(Math.hypot(x,y)||1);
   return {vx:x*k,vy:y*k};
+ }
+ private interruptTouch(){
+  this.menu.interruptTouch();
+  if(this.touch!==-1)this.stopAim();
  }
  private cancel(e:EventTouch){
   if(this.menu.end(e.getID()))return;
@@ -687,7 +729,12 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
  private computer(){
   if(!this.ai)this.ai=new Planner(this.balls,this.match);
   if(this.aimTime<0){
-   if(!this.ai.evaluate()||this.t-this.turnTime<.55)return;
+   // Share a short time slice across candidates. A dense collision can yield
+   // partway through a shot without dropping any simulation steps.
+   const deadline=Date.now()+2;
+   const yieldFrame=()=>Date.now()>=deadline;
+   while(!this.ai.evaluate(yieldFrame))if(yieldFrame())return;
+   if(this.t-this.turnTime<.55)return;
    this.aimTime=this.t;
   }
   const shot=this.ai.best,b=this.balls[shot.index];
@@ -700,8 +747,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   const f=Math.min(1,(this.t-this.aimTime)/.72);
   const amount=q*f*(2-f),scale=(dead+amount*(pull-dead))/Math.hypot(u,v);
   this.dx=u*scale;this.dy=v*scale;
-  this.sound.charge(this.charge());
-  this.acting.target(1,u*245*this.charge()/Math.hypot(u,v),v*245*this.charge()/Math.hypot(u,v),b.x,this.t,this.power);
+  this.trackAim(b);
   if(this.t-this.aimTime>=this.ai.releaseDelay)this.launch(b);
  }
  private heavy:Ball=null;
@@ -901,7 +947,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    g.lineTo(x-mid+v*w,cy-y+u*w);g.close();g.fill();
   };
   if(b&&!b.fall){
-   const p=screen(world(b.x,b.y,R)),r=R*p.k;
+   const p=screen(b.ball.position),r=R*p.k;
    const q=this.cast?Math.min(1,speed(b)/1300):this.charge();
    const n=fire?9:6;
    for(let i=0;i<n;i++){
@@ -941,6 +987,123 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   p.y+=.8*lift;p.z+=.6*lift;
   return p;
  }
+ // Leave tessellated controls in place between changes. The selected skill
+ // bobs continuously, while the flames and other effects use a separate layer.
+ private renderStatus(white:Color,gold:Color,black:Color){
+  const {side,result,skillsLocked:patrol,rage,lastGain}=this.match;
+  let blue=0,red=0;
+  for(const b of this.balls)if(!b.fall){if(b.red)red++;else blue++}
+  const locked=!!(side||this.moving||this.wiping||this.borrowed||patrol);
+  const showGain=this.t-this.gainTime<1.2;
+  const fire=this.match.needed(0,Skill.Fire),steel=this.match.needed(0,Skill.Steel);
+  const fireDepth=this.menu.depth('fire'),steelDepth=this.menu.depth('steel');
+  const key=[blue,red,this.redShift,side,result,patrol,locked,rage[0],rage[1],lastGain[0],lastGain[1],
+   showGain,fire,steel,fireDepth,steelDepth,this.power].join('|');
+  if(key===this.statusKey&&(!this.power||locked))return;
+  this.statusKey=key;
+  const g=this.status;g.clear();
+  this.counts.forEach((l,i)=>{
+   const n=i?red:blue;
+   marbleCount(g,l,i,i?1582-mid-this.redShift:90-mid,cy-81,n,this.sizes[i],!result&&side===i,382-(i?this.redShift:0));
+  });
+  // 怒气值：显示在双方头像下方，满了才能使用烈焰弹/重铁弹。
+  this.rageWords.forEach((l,i)=>{
+   l.node.active=!result;
+   if(result)return;
+   const v=this.match.rage[i],gain=this.match.lastGain[i];
+   const k=i?Math.max(.68,Math.min(1,(382-this.redShift)/382)):1;
+   const x=i?1582-this.redShift-103*k:193,y=146,w=132,h=11;
+   g.lineWidth=3;g.strokeColor=black;g.roundRect(x-mid-w/2,cy-y-h/2,w,h,h/2);g.stroke();
+   g.fillColor=black;g.roundRect(x-mid-w/2+3,cy-y-h/2+3,w-6,h-6,(h-6)/2);g.fill();
+   if(v){
+    g.fillColor=v>=rageFull?gold:new Color(255,103,18);
+    const fw=Math.max(h-6,(w-6)*v/rageFull);
+    g.roundRect(i?x-mid-w/2+3+(w-6)-fw:x-mid-w/2+3,cy-y-h/2+3,fw,h-6,(h-6)/2);g.fill();
+   }
+   g.fillColor=new Color(255,252,218,80);
+   for(let j=20;j<rageFull;j+=20){
+    const tx=i?x-mid-w/2+3+(w-6)*j/rageFull-2:x-mid-w/2+3+(w-6)*j/rageFull;
+    g.rect(tx,cy-y-h/2+3,2,h-6);g.fill();
+   }
+   const flash=gain>0&&showGain;
+   l.string=flash?'+'+gain:v+'/'+rageFull;l.color=flash||v>=rageFull?gold:white;
+   l.node.setPosition(i?x-mid-w/2-58:x-mid+w/2+58,cy-y);
+  });
+  this.buttons.forEach((l,i)=>{
+   l.node.active=!result;
+   if(result)return;
+   const missing=i?steel:fire;
+   const disabled=locked||!!missing;
+   skillTile(g,l,skillX[i]-mid,cy-skillY,i+1,!disabled&&this.power===i+1,
+    disabled,patrol,missing,i?steelDepth:fireDepth,this.t);
+  });
+ }
+ private clearGuide(){
+  if(!this.lastAim)return;
+  this.guide.clear();this.lastAim=null;
+ }
+ private renderGuide(){
+  if(!this.picked){this.clearGuide();return}
+  const last=this.lastAim,cancel=this.menu.overCancel;
+  if(!last||last.ball!==this.picked||last.dx!==this.dx||last.dy!==this.dy||last.power!==this.power||
+   last.cancel!==cancel||this.match.wind||this.match.sweating){
+   const art=this.traceAim(this.picked,cancel);
+   // A slight wobble at the drag limit must not replay the initial burst.
+   const held=last?.ball===this.picked&&last.fullAt>=0&&art.charge>.96;
+   const fullAt=held?last.fullAt:art.charge>=.995?this.t:-1;
+   this.lastAim={ball:this.picked,dx:this.dx,dy:this.dy,power:this.power,cancel,art,fullAt};
+   this.guide.clear();drawAim(this.guide,art);
+  }
+  const {art,fullAt}=this.lastAim;
+  animateAim(this.g,art,this.t-(this.match.side?this.aimTime:this.dragTime),fullAt<0?-1:this.t-fullAt);
+ }
+ private traceAim(b:Ball,cancel:boolean){
+  const a=screen(world(b.x,b.y,R)),q=this.charge(),length=Math.hypot(this.dx,this.dy)||1;
+  const art:AimArt={x:a.x-mid,y:cy-a.y,r:R*a.k+17,u:this.dx/length,v:-this.dy/length,
+   charge:q*this.match.limit,skill:this.power,cancel,marks:[]};
+  if(q){
+   let lastX=art.x,lastY=art.y;
+   const ghost={x:b.x,y:b.y,red:b.red,fall:0,rollX:b.rollX,rollY:b.rollY,spin:b.spin,...this.velocity(b)};
+   const copy=this.match.layout.map(p=>({...p}));
+   const preview=[ghost];
+   const {wind,aim,redMass,blueMass}=this.match;
+   const steelMass=this.match.steelMass(ghost.red),heavy=this.power===Skill.Steel?ghost:null;
+   let dist=0,next=R+58,stop=false,bank=false;
+   const touch=(_:Body,other:Body|null,v:number)=>{if(!stop&&!bank&&!other&&v>=35)this.match.rebound(ghost);stop=true};
+   for(let i=0;i<960&&!stop&&(ghost.vx||ghost.vy)&&dist<aim;i++){
+    advance(ghost,tick,wind,copy);if(ghost.fall)break;
+    // Props are settled until the first contact. Only run the full pair solver
+    // when a prop is in reach or the rebound has put the layout in motion.
+    if(bank||copy.some(p=>!p.fall&&p.kind!=='puddle'&&(p.x-ghost.x)**2+(p.y-ghost.y)**2<=(p.w+p.h+R)**2)){
+     slide(copy);resolve(preview,copy,heavy,touch,0,0,steelMass,redMass,blueMass);
+    }
+    if(stop&&!bank){
+     const bounce=screen(world(ghost.x,ghost.y,R));
+     lastX=bounce.x-mid;lastY=cy-bounce.y;
+     art.bounce={x:lastX,y:lastY};
+     bank=true;stop=false;next=dist+35;
+    }
+    for(const target of this.balls){
+     if(target!==b&&!target.fall&&(ghost.x-target.x)**2+(ghost.y-target.y)**2<=4*R*R){stop=true;break}
+    }
+    dist+=speed(ghost)*tick;
+    if(!stop&&dist<next)continue;
+    const p=screen(world(ghost.x,ghost.y,R));
+    const x=p.x-mid,y=cy-p.y;
+    if(stop){art.hit={x,y,r:R*p.k};break}
+    const dx=x-lastX,dy=y-lastY,d=Math.hypot(dx,dy);
+    if(d>0&&Math.hypot(x-art.x,y-art.y)>art.r+43){
+     art.marks.push({x,y,u:dx/d,v:dy/d,k:1-.36*dist/aim,bank});
+    }
+    lastX=x;lastY=y;next+=29/p.k;
+   }
+   // Keep the rebound burst and the predicted marble silhouette legible.
+   if(art.bounce||art.hit)art.marks=art.marks.filter(m=>
+    (!art.bounce||Math.hypot(m.x-art.bounce.x,m.y-art.bounce.y)>30)&&
+    (!art.hit||Math.hypot(m.x-art.hit.x,m.y-art.hit.y)>art.hit.r+9));
+  }
+  return art;
+ }
  private renderHud(){
   const g=this.g;g.clear();
   if(this.wiping)drawWipe(g,this.wipeWord,this.t-this.noticeTime,-this.height/2);
@@ -973,45 +1136,13 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    this.stageTag.string=stage+'/'+chapter.length+'  '+chapter[stage-1].name+'  ·  '+this.progress.lives+' 次机会';
    this.stageTag.color=gold;
   }
-  this.counts.forEach((l,i)=>{
-   const n=this.balls.filter(b=>b.red===i&&!b.fall).length;
-   marbleCount(g,l,i,i?1582-mid-this.redShift:90-mid,cy-81,n,this.sizes[i],!result&&side===i,382-(i?this.redShift:0));
-  });
-  // 怒气值：显示在双方头像下方，满了才能使用烈焰弹/重铁弹。
-  this.rageWords.forEach((l,i)=>{
-   l.node.active=!result;
-   if(result)return;
-   const v=this.match.rage[i],gain=this.match.lastGain[i];
-   if(v>=rageFull&&!this.match.skillsLocked)rageFire(g,(i?1582-this.redShift:90)-mid,cy-61,this.t,48);
-   const k=i?Math.max(.68,Math.min(1,(382-this.redShift)/382)):1;
-   const x=i?1582-this.redShift-103*k:193,y=146,w=132,h=11;
-   g.lineWidth=3;g.strokeColor=black;g.roundRect(x-mid-w/2,cy-y-h/2,w,h,h/2);g.stroke();
-   g.fillColor=black;g.roundRect(x-mid-w/2+3,cy-y-h/2+3,w-6,h-6,(h-6)/2);g.fill();
-   if(v){
-    g.fillColor=v>=rageFull?gold:new Color(255,103,18);
-    const fw=Math.max(h-6,(w-6)*v/rageFull);
-    g.roundRect(i?x-mid-w/2+3+(w-6)-fw:x-mid-w/2+3,cy-y-h/2+3,fw,h-6,(h-6)/2);g.fill();
-   }
-   g.fillColor=new Color(255,252,218,80);
-   for(let j=20;j<rageFull;j+=20){
-    const tx=i?x-mid-w/2+3+(w-6)*j/rageFull-2:x-mid-w/2+3+(w-6)*j/rageFull;
-    g.rect(tx,cy-y-h/2+3,2,h-6);g.fill();
-   }
-   const flash=gain>0&&this.t-this.gainTime<1.2;
-   l.string=flash?'+'+gain:v+'/'+rageFull;l.color=flash||v>=rageFull?gold:white;
-   l.node.setPosition(i?x-mid-w/2-58:x-mid+w/2+58,cy-y);
-  });
+  this.renderStatus(white,gold,black);
+  if(!result&&!patrol)for(let i=0;i<2;i++){
+   if(this.match.rage[i]>=rageFull)rageFire(g,(i?1582-this.redShift:90)-mid,cy-61,this.t,48);
+  }
   turnBanner(g,this.banner,this.match,this.height/2,this.t-this.turnTime,this.t-this.noticeTime,
    this.borrowed?null:this.notice,this.picked&&!this.menu.overCancel&&this.match.sweating?Math.round(100*this.charge()):null);
   const selected=this.power||this.skill;
-  this.buttons.forEach((l,i)=>{
-   l.node.active=!result;
-   if(result)return;
-   const missing=this.match.needed(0,i+1);
-   const disabled=!!(side||this.moving||this.wiping||this.borrowed||patrol||missing);
-   skillTile(g,l,skillX[i]-mid,cy-skillY,i+1,!disabled&&this.power===i+1,
-    disabled,patrol,missing,this.menu.depth(i?'steel':'fire'),this.t);
-  });
   this.callout.node.active=!result&&!!selected;
   if(selected){
    const age=this.t-this.fired,pop=this.cast?Math.sin(Math.PI*Math.min(1,age/.32)):0;
@@ -1022,6 +1153,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   }
   this.title.node.active=this.summary.node.active=this.replay.node.active=!!result;
   if(result){
+   this.clearGuide();
    this.bang.node.active=false;this.burst.node.active=false;
    this.summary.fontSize=this.progress.active?25:33;
    const p=this.progress;
@@ -1034,45 +1166,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    return;
   }
   if(selected&&!this.menu.overCancel)this.effects(selected);
-  if(this.picked){
-   const b=this.picked,a=screen(world(b.x,b.y,R)),q=this.charge(),r=R*a.k+15;
-   ring(a.x,a.y,r,black,16);ring(a.x,a.y,r,this.menu.overCancel?new Color(255,48,70):white,this.menu.overCancel?9:3);
-   if(q){
-    const length=Math.hypot(this.dx,this.dy);
-    const tip=r+16;
-    const ux=this.dx/length,uy=this.dy/length;
-    const tx=a.x-mid+ux*tip,ty=cy-a.y-uy*tip;
-    g.lineWidth=3;g.strokeColor=black;g.fillColor=white;
-    g.moveTo(tx+ux*10,ty-uy*10);g.lineTo(tx-ux*7+uy*10,ty+uy*7+ux*10);
-    g.lineTo(tx-ux*7-uy*10,ty+uy*7-ux*10);g.close();g.fill();g.stroke();
-    const tint=q>.85?new Color(82,255,255):gold;
-    g.lineWidth=10;g.strokeColor=tint;g.arc(a.x-mid,cy-a.y,r,Math.PI/2,Math.PI/2-q*this.match.limit*2*Math.PI,false);g.stroke();
-    const ghost={...b,...this.velocity(b)};
-    const copy=this.match.layout.map(p=>({...p}));
-    const preview=[ghost];
-    let dist=0,next=R+58,stop=false,bank=false;
-    const touch=(_:Body,other:Body|null,v:number)=>{if(!stop&&!bank&&!other&&v>=35)this.match.rebound(ghost);stop=true};
-    for(let i=0;i<960&&!stop&&speed(ghost)>0&&dist<this.match.aim;i++){
-     advance(ghost,tick,this.match.wind,copy);if(ghost.fall)break;
-     slide(copy);resolve(preview,copy,this.power===Skill.Steel?ghost:null,touch,0,0,this.match.steelMass(ghost.red),this.match.redMass,this.match.blueMass);
-     if(stop&&!bank){
-      const bounce=screen(world(ghost.x,ghost.y,R));
-      ring(bounce.x,bounce.y,11,gold,4);
-      bank=true;stop=false;next=dist+35;
-     }
-     for(const target of this.balls){
-      if(target!==b&&!target.fall&&Math.hypot(ghost.x-target.x,ghost.y-target.y)<=2*R){stop=true;break}
-     }
-     dist+=speed(ghost)*tick;
-     const p=screen(world(ghost.x,ghost.y,R));
-     if(stop){ring(p.x,p.y,R*p.k,new Color(255,255,240,225),5);break}
-     if(dist>=next){
-      const size=8-3*dist/this.match.aim;
-      dot(p.x,p.y,size+2.5,black);dot(p.x,p.y,size,bank?gold:q>.7?tint:white);next+=29/p.k;
-     }
-    }
-   }
-  }
+  this.renderGuide();
   // Small inked accent strokes stay outside the firing lane.
   const accent=(x:number,y:number,a:number,len:number)=>{
    const u=Math.cos(a),v=Math.sin(a);
@@ -1301,7 +1395,14 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   this.remainder+=dt;
   // Keep the opening layout intact while the toss or a loan covers the table.
   const drift=this.match.wind&&this.duelTime<0&&!this.borrowed&&!this.wiping;
-  while(this.remainder>=tick){if(this.moving||drift)this.step();this.remainder-=tick}
+  while(this.remainder>=tick){
+   if(this.moving&&this.remainder<2*tick)this.rememberStep();
+   if(this.moving||drift)this.step();
+   this.remainder-=tick;
+  }
+  if(!this.moving&&this.previous.size)this.previous.clear();
+  // Wind and sweat can change the pose and pull sound even with a still finger.
+  if(this.touch!==-1&&this.picked&&!this.menu.overCancel&&(drift||this.match.sweating))this.trackAim(this.picked);
   if(this.menu.venue==='yard')this.updateYard(dt,inFlight);
   if(inFlight)this.drawSupplies();
   else if(this.spinningTop){
@@ -1374,14 +1475,17 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
     }
    }
    const loan=this.borrowed===b;
-   b.ball.active=loan?age>=.09:b.fall<.42;b.shade.active=!b.fall;
+   const old=this.previous.get(b),alpha=this.remainder/tick;
+   const fall=old?old.fall+(b.fall-old.fall)*alpha:b.fall;
+   b.ball.active=loan?age>=.09:fall<.42;b.shade.active=!fall;
    if(!b.ball.active)continue;
-   const point=loan?this.loanPoint(b,age):world(b.x,b.y,R);
-   if(!loan)point.y-=b.fall*b.fall*2600;
+   const x=old?old.x+(b.x-old.x)*alpha:b.x,y=old?old.y+(b.y-old.y)*alpha:b.y;
+   const point=loan?this.loanPoint(b,age):world(x,y,R);
+   if(!loan)point.y-=fall*fall*2600;
    b.ball.setPosition(point);
    if(loan)b.ball.setRotationFromEuler(0,Math.max(0,age-releaseAt)*720/(contacts[2]-releaseAt),0);
-   else b.ball.setRotation(b.rotation);
-   const size=loan?.72+.28*loanFlight(age,b.red).travel:1-b.fall*1.4;
+   else b.ball.setRotation(old?Quat.slerp(this.delta,old.rotation,b.rotation,alpha):b.rotation);
+   const size=loan?.72+.28*loanFlight(age,b.red).travel:1-fall*1.4;
    b.ball.setScale(size,size,size);
    b.flash=Math.max(0,b.flash-dt*6);
    const drift=this.match.wind?b.drift:0;
@@ -1406,6 +1510,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    if(!b.fall)fastest=Math.max(fastest,v);
   }
   if(!highlight)this.sound.update(this.t,fastest);
+  this.acting.followAim(dt);
   for(let side=0;side<2;side++){
    const motion=this.wiping?wipingPlayer(this.t-this.noticeTime,side):this.acting.player(side,this.t);
    if(this.match.result){

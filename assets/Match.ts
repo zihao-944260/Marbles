@@ -1,6 +1,6 @@
 import {playerBonuses} from './Characters';
 import {sweatFactor} from './Incidents';
-import {Body,R,crosswind,advance,slide,movingProps,resolve,Prop,speed,tick} from './Dynamics';
+import {Body,R,crosswind,advance,slide,movingProps,resolve,Prop,tick} from './Dynamics';
 
 type Piece=Body & {red:number};
 export enum Skill { Normal, Fire, Steel }
@@ -257,9 +257,10 @@ export class Match {
 const quiet=()=>{};
 function margin(b:Body){return Math.min(b.y+442,480-b.y,600+.036*(b.y+442)-Math.abs(b.x))}
 
-// Try a handful of shots on a private copy of the table, one per frame.
+// Each route owns its simulation until it settles, even across frame boundaries.
 export class Planner {
  private candidates:(Shot & {bonus:number})[]=[];
+ private resume:((yieldFrame?:()=>boolean)=>boolean)|null=null;
  private bestScore=-Infinity;
  best:Shot=null;
  readonly releaseDelay:number;
@@ -309,9 +310,17 @@ export class Planner {
    for(const sign of [-1,1])this.candidates.push({index,angle:angle+sign*26/d,force:2150*match.limit,skill:Skill.Normal,bonus:0});
   }
  }
- evaluate(){
-  const shot=this.candidates.pop();
-  if(!shot)return true;
+ evaluate(yieldFrame?:()=>boolean){
+  if(!this.resume){
+   const shot=this.candidates.pop();
+   if(!shot)return true;
+   this.resume=this.simulate(shot);
+  }
+  if(!this.resume(yieldFrame))return false;
+  this.resume=null;
+  return !this.candidates.length;
+ }
+ private simulate(shot:Shot & {bonus:number}){
   if(this.match.sweating){
    const q=(Math.sqrt(.55*.55+1.8*shot.force/maxSpeed[shot.skill])-.55)/.9*sweatFactor(this.releaseDelay);
    shot.force=maxSpeed[shot.skill]*q*(.55+.45*q);
@@ -333,26 +342,31 @@ export class Planner {
    if(!source&&victim===striker&&!hit)banked=this.match.stage===7||kind==='top';
    if(source===striker&&victim.red===0){if(!hit)bankHit=banked;hit=true}
   };
-  for(let step=0;step<600;step++){
-   slide(layout);
-   for(const b of trial){
-    if(b.fall)continue;
-    advance(b,tick,this.match.wind,layout,trial);
-
+  // Score relative to the same starting positions if wind moves the live table.
+  const margins=trial.map(b=>b.fall?null:margin(b));
+  const {wind,blueDefense,redDefense,redMass,blueMass}=this.match;
+  const heavy=shot.skill===Skill.Steel?striker:null,steelMass=this.match.steelMass(1);
+  let steps=0;
+  return (yieldFrame?:()=>boolean)=>{
+   while(steps<600){
+    slide(layout);
+    for(const b of trial)if(!b.fall)advance(b,tick,wind,layout,trial);
+    resolve(trial,layout,heavy,contact,blueDefense,redDefense,steelMass,redMass,blueMass);
+    steps++;
+    if(!movingProps(layout)&&!trial.some(b=>!b.fall&&(b.vx||b.vy)))break;
+    if(steps%16===0&&yieldFrame?.())return false;
    }
-   resolve(trial,layout,shot.skill===Skill.Steel?striker:null,contact,this.match.blueDefense,this.match.redDefense,this.match.steelMass(1),this.match.redMass,this.match.blueMass);
-   if(!movingProps(layout)&&!trial.some(b=>!b.fall&&speed(b)))break;
-  }
-  let score=shot.bonus+Math.random()*6+(bankHit?38:0);
-  trial.forEach((b,i)=>{
-   const before=this.pieces[i];if(before.fall)return;
-   if(b.fall)score+=b.red?-115:100;
-   else score+=(margin(before)-margin(b))*(b.red?-.022:.05);
-  });
-  if(score>this.bestScore){
-   this.bestScore=score;
-   this.best={...shot,angle:shot.angle+(Math.random()-.5)*this.match.accuracy};
-  }
-  return !this.candidates.length;
+   let score=shot.bonus+Math.random()*6+(bankHit?38:0);
+   trial.forEach((b,i)=>{
+    const before=margins[i];if(before===null)return;
+    if(b.fall)score+=b.red?-115:100;
+    else score+=(before-margin(b))*(b.red?-.022:.05);
+   });
+   if(score>this.bestScore){
+    this.bestScore=score;
+    this.best={...shot,angle:shot.angle+(Math.random()-.5)*this.match.accuracy};
+   }
+   return true;
+  };
  }
 }

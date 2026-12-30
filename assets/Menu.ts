@@ -160,7 +160,7 @@ export class Menu {
  setAim(point?:{x:number,y:number}){
   const next=!point?'idle':near(point.x,cancelX,119)&&near(point.y,cancelY,70)?'cancel':'aim';
   if(this.drag===next)return;
-  this.drag=next;this.draw();
+  this.drag=next;this.dirty=true;
  }
  private canvas:Graphics;
  private words:Label[]=[];
@@ -173,6 +173,7 @@ export class Menu {
  private finger=-1;
  private turnPreview:{i:number,x:number,y:number,dragged:boolean}|null=null;
  private slider=-1;
+ private dirty=false;
  private down:Button=null;
  private inside=false;
  private travel=0;
@@ -256,6 +257,7 @@ export class Menu {
   this.poly([x-31,y+26,x+73,y+16,x+61,y+26,x-36,y+33],hot?gold:ruby);
  }
  private draw(){
+  this.dirty=false;
   this.canvas.clear();this.count=0;
   if(this.displayRoot)this.displayRoot.active=this.modal==='collection';
   for(const p of this.previews)p.node.active=this.modal==='collection';
@@ -990,10 +992,10 @@ export class Menu {
   }
   this.transition.update(dt,this.width,this.height);
   if(this.modal==='collection')this.previews.forEach((p,i)=>p.glass.showcase(this.homeTime,i,this.depth('marble'+i)));
-  const entering=this.home&&!this.settings&&this.homeTime<entranceDuration;
+  const entering=this.home&&!this.settings&&!this.modal&&this.homeTime<entranceDuration;
   if(this.home&&!this.settings)this.homeTime+=dt;
   if(!this.down){
-   if(entering)this.draw();
+   if(entering||this.dirty)this.draw();
    return;
   }
   const old=this.travel;
@@ -1003,12 +1005,12 @@ export class Menu {
    if(Math.abs(target-this.travel)<.005)this.travel=target;
   }else{
    // Even when down and up arrive in the same frame, draw the full press once.
-   const f=Math.min(1,this.released/.14);
+   const f=Math.min(1,this.released/(this.pending?.09:.14));
    this.released+=dt;
    this.travel=this.releaseDepth*(1-f)*(1-f)*Math.cos(f*5.2);
    if(f===1||(this.pending&&f>=.65)){this.finish();return}
   }
-  if(entering||old!==this.travel)this.draw();
+  if(entering||this.dirty||old!==this.travel)this.draw();
  }
  press(id:number,x:number,y:number){
   if(this.comic){this.finishComic();return true}
@@ -1023,7 +1025,7 @@ export class Menu {
   if(this.down)this.finish();
   if(this.settings&&near(x,823,207)){
    for(let i=0;i<2;i++)if(near(y,375+i*151,63)){
-    this.finger=id;this.slider=i;this.move(id,x,y);this.draw();return true;
+    this.finger=id;this.slider=i;this.move(id,x,y);this.dirty=true;return true;
    }
   }
   const key=this.hit(x,y);
@@ -1033,7 +1035,7 @@ export class Menu {
    if((skin==='glass'||skin==='cat'||rewardDesign(skin)||modelSkins.includes(skin))&&Math.hypot(x-slot(i).x,y-slot(i).y+previewOffset)<86)
     this.turnPreview={i,x,y,dragged:false};
   }
-  this.down=key;this.inside=true;this.finger=id;this.travel=.52;this.draw();
+  this.down=key;this.inside=true;this.finger=id;this.travel=.52;this.dirty=true;
   return true;
  }
  move(id:number,x:number,y:number){
@@ -1053,9 +1055,12 @@ export class Menu {
   const n=Math.min(100,Math.max(0,Math.round((x-648)/3.5)));
   if(n!==this.sound.levels[this.slider]){
    this.sound.levels[this.slider]=n;
-   this.sound.adjust();this.draw();
+   this.sound.adjust();this.dirty=true;
   }
   return true;
+ }
+ interruptTouch(){
+  if(this.finger!==-1)this.end(this.finger);
  }
  end(id:number,point?:{x:number,y:number}){
   if(this.finger!==id)return false;
@@ -1064,10 +1069,11 @@ export class Menu {
    if(this.turnPreview.dragged)point=undefined;
    this.turnPreview=null;
   }
+  if(this.slider>=0&&point)this.move(id,point.x,point.y);
   this.finger=-1;
   if(this.slider>=0){
    if(point&&this.slider===1)this.sound.preview();
-   this.slider=-1;this.sound.save();this.draw();return true;
+   this.slider=-1;this.sound.save();this.dirty=true;return true;
   }
   const key=this.down;
   if(!key)return false;
@@ -1077,6 +1083,6 @@ export class Menu {
    if(key==='fire'||key==='steel'||key==='music'||key==='effects')this.activate(key);
    else this.pending=true;
   }
-  this.releaseDepth=this.travel;this.released=0;this.draw();return true;
+  this.releaseDepth=this.travel;this.released=0;this.dirty=true;return true;
  }
 }

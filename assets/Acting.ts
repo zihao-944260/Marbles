@@ -18,6 +18,10 @@ export class Acting {
     private power=0;
     private since=0;
     private bearing=0;
+    private targetBearing=0;
+    private targetPower=0;
+    private winding=false;
+    private flinching=false;
     private impulse=0;
     private direction=1;
 
@@ -34,10 +38,23 @@ export class Acting {
     reacting(t:number){return t-this.arrival<1.35}
     target(side:number,dx:number,dy:number,offset:number,t:number,skill=Skill.Normal) {
         this.skill=skill;
-        if(this.aim!==side){this.since=t;this.out=this.struck=this.fired=-10}
-        this.aim=side;
-        this.bearing=Math.max(-1,Math.min(1,offset/550+dx/345));
-        this.power=sat(Math.hypot(dx,dy)/245);
+        this.targetBearing=Math.max(-1,Math.min(1,offset/550+dx/345));
+        this.targetPower=sat(Math.hypot(dx,dy)/245);
+        if(this.aim!==side){
+            this.since=t;this.out=this.struck=this.fired=-10;
+            this.aim=side;this.bearing=this.targetBearing;this.power=this.targetPower;
+            this.winding=this.flinching=false;
+        }
+        // A small return threshold prevents a one-pixel wobble flipping the cel.
+        this.winding=this.targetPower>(this.winding?.46:.49);
+        this.flinching=this.targetPower>(this.flinching?.65:.68);
+    }
+    // Ease the characters only. The guide and launch always use the raw drag.
+    followAim(dt:number){
+        if(this.aim<0)return;
+        const k=1-Math.exp(-dt/.035);
+        this.bearing+=(this.targetBearing-this.bearing)*k;
+        this.power+=(this.targetPower-this.power)*k;
     }
     stop(){this.aim=-1}
     shoot(side:number,t:number,dx:number,force:number,skill=Skill.Normal) {
@@ -71,7 +88,7 @@ export class Acting {
         if(this.aim>=0){
             const p=this.power,r=sat((t-this.since)*8);
             const shake=Math.sin(t*52)*sat((p-.7)/.3)*2;
-            pose=me?(p>.49?Pose.Windup:Pose.Sight):(p>.68?Pose.Flinch:Pose.Worry);
+            pose=me?(this.winding?Pose.Windup:Pose.Sight):(this.flinching?Pose.Flinch:Pose.Worry);
             x=(this.bearing*(me?46:23)+(me?-p*17:p*5))*r+shake;
             y+=(me?7+11*p:-8*p)*r;
             angle+=r*(me?6*p:-4*p)+shake*.5;
