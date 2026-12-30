@@ -165,7 +165,23 @@ CCProgram desk-fs %{
       float shade=exp(-1.28*dot(penumbra,penumbra));
       float alpha=(.83*contact+.47*shade*(1.-contact))*heightFade;
       alpha*=1.-smoothstep(1.93,2.4,max(abs(foot.x),abs(foot.y)));
-      return vec4(.105,.046,.031,alpha);
+      vec3 ink=vec3(.105,.046,.031);
+      if(params.y>.5){
+        // Focus the window on the desk just beyond the contact point.
+        vec2 beam=foot-vec2(.77,.47);
+        beam=vec2(beam.x+.22*beam.y,beam.y-.22*beam.x);
+        float arc=beam.y+1.12*beam.x*beam.x;
+        float glint=exp(-16.*beam.x*beam.x-84.*arc*arc);
+        float glow=exp(-6.*beam.x*beam.x-19.*beam.y*beam.y);
+        vec3 dye=vec3(.21,.56,1.);
+        if(params.y<9.5)dye=vec3(1.,.57,.035);
+        else if(params.y<10.5)dye=vec3(.67,.77,.97);
+        else if(params.y<11.5)dye=mix(vec3(.44,.83,.19),vec3(1.,.28,.39),smoothstep(-.17,.05,beam.x));
+        float light=(.42*glow+.60*glint)*heightFade;
+        ink=mix(ink,mix(dye,vec3(1.,1.,.98),glint),min(1.,light*1.85));
+        alpha=max(alpha,light);
+      }
+      return vec4(ink,alpha);
     }
     if(params.x==3.){
       vec2 drop=q*vec2(1.+.28*q.y,1.);

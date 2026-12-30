@@ -2,7 +2,7 @@
 // selects the material region. Its fractional part is distance along a strand.
 type Point=[number,number,number];
 const {sin,cos,PI}=Math,tau=PI*2;
-export const modelSkins=['melon','storm','orange','cyclone','green','rainbow','lava','dragon'];
+export const modelSkins=['green','rainbow','lava','dragon'];
 export function modelGeometry(id:string){
  const positions:number[]=[],normals:number[]=[],indices:number[]=[],uvs:number[]=[];
  function grid(m:number,n:number,part:number,point:(u:number,v:number)=>Point){
@@ -34,60 +34,7 @@ export function modelGeometry(id:string){
    return [c[0]+r*cos(a)*cos(b),c[1]+r*sin(b),c[2]+r*sin(a)*cos(b)];
   });
  }
- if(id==='melon'){
-  // Two cut faces, a curved rind and a flat top form one solid watermelon slice.
-  const radius=.71,cy=.30,depth=.155;
-  for(const sign of [-1,1]){
-   grid(48,8,0,(u,v)=>[radius*v*cos(PI*u),cy-radius*v*sin(PI*u),sign*depth]);
-   for(const [x,y] of [[-.39,.17],[-.2,.02],[0,.17],[.2,.02],[.39,.17],[0,-.12]]){
-    grid(10,6,3,(u,v)=>{
-     const a=tau*u,b=PI*(v-.5),r=cos(b)*(.037-.012*sin(b));
-     return [x+r*cos(a)-.024*x*sin(b),y+.061*sin(b),sign*(depth+.021*sin(a)*cos(b))];
-    });
-   }
-  }
-  grid(48,4,1,(u,v)=>[radius*cos(PI*u),cy-radius*sin(PI*u),depth*(2*v-1)]);
-  grid(20,4,2,(u,v)=>[radius*(2*u-1),cy,depth*(2*v-1)]);
-  for(let i=0;i<11;i++){
-   const a=tau*i/11;
-   pearl([.65*cos(a),.59*sin(a),.29*sin(3*a)],.021+.011*(i%3),4,8);
-  }
- }else if(id==='storm'){
-  // A luminous eye encircled by curved, overlapping rain bands and spray.
-  pearl([0,0,0],.166,0,24);
-  for(let j=0;j<5;j++)grid(48,8,1,(u,v)=>{
-   const a=j*tau/5+u*3.86+.18*v;
-   const r=.22+.50*u+.14*(v-.5)*sin(PI*u);
-   const z=.17*cos(a+j*.8)+(.65-u)*.27+.10*sin(PI*v);
-   return [r*cos(a),r*sin(a),z];
-  });
-  for(let j=0;j<24;j++){
-   const a=2.4*j,r=.54+.14*sin(7*j);
-   pearl([r*cos(a),r*sin(a),.39*sin(4.3*j)],.018+.033*(j%5)/4,3,8);
-  }
- }else if(id==='orange'){
-  // A candied orange wheel with eight separate pulp segments and a rind.
-  for(let j=0;j<8;j++)grid(12,6,0,(u,v)=>{
-   const a=(j+.04+u*.92)*tau/8,r=.057+.426*v;
-   return [r*cos(a),r*sin(a),.065*sin(PI*u)*sin(PI*v)];
-  });
-  grid(56,8,1,(u,v)=>{
-   const r=.522+.054*cos(tau*v);
-   return [r*cos(tau*u),r*sin(tau*u),.054*sin(tau*v)];
-  });
-  for(let j=0;j<24;j++){
-   const a=j*2.4,r=.45+.21*(.5+.5*sin(j*7.1));
-   pearl([r*cos(a),.38*sin(j*4.7),r*sin(a)],.022+.036*(j%4)/3,2,8);
-  }
- }else if(id==='cyclone'){
-  // Three tapering blue glass ribbons revolve around the vertical axis.
-  for(let j=0;j<3;j++)grid(56,8,2,(u,v)=>{
-   const a=2*PI*j/3+u*7.6+.36*(v-.5);
-   const r=(.12+.43*sin(PI*u))*(.56+.44*v);
-   return [r*cos(a),1.16*(u-.5)+.075*(v-.5),r*sin(a)];
-  });
-  for(let j=0;j<12;j++)pearl([.63*cos(2.4*j),.37*sin(5*j),.63*sin(2.4*j)],.027,3,6);
- }else if(id==='green'){
+ if(id==='green'){
   // A bowl of water closed by a rippling surface, with a crest curling
   // back on itself. The vertex shader moves the seam as a single edge.
   grid(48,12,0,(u,v)=>[.76*cos(u*tau)*cos(v*PI/2),-.76*sin(v*PI/2),.76*sin(u*tau)*cos(v*PI/2)]);

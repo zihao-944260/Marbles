@@ -11,7 +11,7 @@ import {modelSkins} from './GlassModels';
 import {R,Venue,venues} from './Dynamics';
 const venueNames=['放学后的教室','小卖部门口','雨后的操场','奶奶家的院子'];
 const venueSpot=(i:number)=>({x:618+i%2*436,y:373+Math.floor(i/2)*142});
-import {Glass,CoreMeshes} from './Glass';
+import {Glass,CoreMeshes,rewardDesign} from './Glass';
 import {Camera,Material,Rect,Mesh,MeshRenderer,EffectAsset,Sprite,SpriteFrame,Texture2D,Node,Label,Color,Graphics,UITransform,Layers} from 'cc';
 import {Sound} from './Sound';
 
@@ -507,7 +507,7 @@ export class Menu {
     const sprite=node.addComponent(Sprite);
     sprite.sizeMode=Sprite.SizeMode.CUSTOM;sprite.spriteFrame=this.sheet;
     node.getComponent(UITransform).setContentSize(152,152);
-    glass=new Glass(this.glassEffect,this.room,true);sprite.customMaterial=glass.mat;
+    glass=new Glass(this.glassEffect,this.room,true,undefined,this.cores);sprite.customMaterial=glass.mat;
    }
    glass.setDesign(id);
    this.previews[i]={node,glass};
@@ -1016,7 +1016,7 @@ export class Menu {
   if(!key)return this.home||this.settings||!!this.modal;
   if(this.modal==='collection'&&key.startsWith('marble')){
    const i=Number(key.slice(6)),skin=boxSlots[i].id;
-   if((skin==='glass'||skin==='cat'||modelSkins.includes(skin))&&Math.hypot(x-slot(i).x,y-slot(i).y+previewOffset)<86)
+   if((skin==='glass'||skin==='cat'||rewardDesign(skin)||modelSkins.includes(skin))&&Math.hypot(x-slot(i).x,y-slot(i).y+previewOffset)<86)
     this.turnPreview={i,x,y,dragged:false};
   }
   this.down=key;this.inside=true;this.finger=id;this.travel=.52;this.draw();

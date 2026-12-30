@@ -2,7 +2,7 @@ import {RivalTalk} from './RivalLines';
 import {rageFire} from './ComicScene';
 import {characters} from './Characters';
 import {loadBacks,loadPortraits,loadCast,loadScenery,venueBundle} from './ChapterAssets';
-import {Glass,CoreMeshes} from './Glass';
+import {Glass,CoreMeshes,rewardDesign} from './Glass';
 import {Progression,seniorSlot,chapter,chapters,chapterIndex} from './Progression';
 import {FaceOff} from './FaceOff';
 import {marbleCount,skillTile,skillX,skillY} from './ComicControls';
@@ -87,6 +87,7 @@ export class Marbles extends Component{
  private yard:Material;
  private yardShadow:Material;
  private deskPaint:Material;
+ private playerShadow:Material;
  private daylight=new Vec4();
  private summer=new Vec4(247,636,0,-1);
  private topAngle=0;
@@ -129,7 +130,7 @@ export class Marbles extends Component{
  private buttons:Label[]=[];private callout:Label;
  private hit=-1;private hx=0;private hy=0;private dx=0;private dy=0;private extra=0;
  private gainTime=-10;
- private cores=new CoreMeshes();
+ private cores:CoreMeshes;
  private ready=false;private width=0;private height=0;private lens:Camera;private panorama:Node;private scenery:Material;private viewportHeight=1;private screenPolicy=-1;private burst:Label;private touch=-1;
  private fitScreen(){
   const frame=view.getFrameSize();
@@ -151,8 +152,9 @@ export class Marbles extends Component{
   this.sound.load(this.node);
   this.fitScreen();
   resources.load(['Inked','Glass','Court','Courtyard','Yearbook'],EffectAsset,(err,effects)=>{if(err)throw err;this.ink=effects[0];
-   resources.load(['atlas/texture','room/texture'],Texture2D,(err,[atlas,room])=>{
+   resources.load(['atlas/texture','room/texture','inclusions/texture'],Texture2D,(err,[atlas,room,inclusions])=>{
     if(err)throw err;
+    this.cores=new CoreMeshes(inclusions);
     this.atlas=atlas;
     this.sports=new Material();this.sports.initialize({effectAsset:effects[2]});
     this.sportsShadow=new Material();this.sportsShadow.initialize({effectAsset:effects[2],technique:1});
@@ -365,12 +367,13 @@ export class Marbles extends Component{
   this.arenaUI.push(...hud.filter(n=>n!==overlay));
   const sphere=utils.createMesh(primitives.sphere(R,{segments:40}));
   const shadow=this.material(this.atlas,2);
+  this.playerShadow=this.material(this.atlas,2);
   for(let i=0;i<(maxTeam+1)*2;i++){
    const red=+(i>maxTeam);
    let ball=new Node(red?'Ruby':'Lagoon');ball.parent=this.root;
    let renderer=ball.addComponent(MeshRenderer);renderer.mesh=sphere;
    const surface=new Glass(glassEffect,room,false,renderer,this.cores);
-   this.pool.push({ball,shade:this.plane('Contact shadow',shadow,2.4*R,2.4*R),x:0,y:0,vx:0,vy:0,red,glass:surface,fall:0,
+   this.pool.push({ball,shade:this.plane('Contact shadow',red?shadow:this.playerShadow,2.4*R,2.4*R),x:0,y:0,vx:0,vy:0,red,glass:surface,fall:0,
     rotation:new Quat(),rollX:0,rollY:0,spin:0,flash:0,dustDistance:0,waterDistance:-1,drift:0});
   }
   const field=this.root.children.slice(fieldStart);
@@ -425,7 +428,7 @@ export class Marbles extends Component{
  onDestroy(){input.off(Input.EventType.TOUCH_START,this.press,this);
 input.off(Input.EventType.TOUCH_MOVE,this.move,this);
 input.off(Input.EventType.TOUCH_END,this.release,this);
-input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();this.yard?.destroy();this.yardShadow?.destroy();this.sports?.destroy();this.sportsShadow?.destroy();this.pool.forEach(b=>b.glass.destroy());this.menu?.destroy();this.cores.destroy();this.particles.forEach(p=>p.mat.destroy());this.models.forEach(mesh=>mesh.destroy());this.propPaint.forEach(mat=>mat.destroy())}
+input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();this.yard?.destroy();this.yardShadow?.destroy();this.playerShadow?.destroy();this.sports?.destroy();this.sportsShadow?.destroy();this.pool.forEach(b=>b.glass.destroy());this.menu?.destroy();this.cores?.destroy();this.particles.forEach(p=>p.mat.destroy());this.models.forEach(mesh=>mesh.destroy());this.propPaint.forEach(mat=>mat.destroy())}
  private preloadNextChapter(){
   const {group,stage}=this.progress,next=chapters[group+1];
   if(next&&stage>=(group+1)*seniorSlot-1)
@@ -483,6 +486,9 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    for(const key of this.wakes)this.sports.setProperty(key,new Vec4(0,0,-1,0));
    this.wakeIndex=0;
   }
+  // Share the same projection for the whole team. Keep cover shadows flat.
+  const caustic=home?0:rewardDesign(this.progress.equipped);
+  this.playerShadow.setProperty('params',new Vec4(2,caustic,0,1));
   this.balls=[];
   this.pool.forEach((b,i)=>{
    const slot=i%(maxTeam+1);

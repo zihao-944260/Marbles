@@ -4,9 +4,15 @@ import {R} from './Dynamics';
 import {stir} from './Current';
 
 // Shader design numbers are independent of acquisition order and saved progress.
-const designs:Record<string,number>={melon:11,storm:10,orange:9,cyclone:1,glass:0,green:1,milk:2,cat:3,rainbow:4,night:5,lava:6,dragon:7,ruby:8};
+const designs:Record<string,number>={melon:11,storm:10,orange:9,cyclone:12,glass:0,green:1,milk:2,cat:3,rainbow:4,night:5,lava:6,dragon:7,ruby:8};
+// Rewards with an analytic core also tint the focused light on the table.
+export function rewardDesign(id:string){
+ const index=designs[id];
+ return index>=9&&index<=12?index:0;
+}
 // Reuse the same indexed buffers across every marble in the scene.
 export class CoreMeshes {
+ constructor(readonly inclusions:Texture2D){}
  private meshes=new Map<string,Mesh>();
  get(id:string){
   if(!this.meshes.has(id))this.meshes.set(id,utils.createMesh(modelGeometry(id)));
@@ -56,6 +62,7 @@ export class Glass {
   this.mat.initialize({effectAsset:effect,technique:preview?1:0});
   this.mat.setProperty('mainTexture',room);
   this.mat.setProperty('classroom',room);
+  if(library)this.mat.setProperty('inclusions',library.inclusions);
  }
  setEnvironment(room:Texture2D){
   if(this.room===room)return;
@@ -104,7 +111,10 @@ export class Glass {
   this.mat.setProperty('flow',this.flow);
  }
  showcase(time:number,i:number,pressed=0){
-  if(this.params.x===0||this.params.x===3){
+  if(this.params.x>=9&&this.params.x<=12){
+   // Show the front of each reward until the player turns the marble.
+   this.flow.set(0,0,this.yaw,this.pitch);
+  }else if(this.params.x===0||this.params.x===3){
    const phase=this.holdUntil<0?time*1.54+i*1.63:this.heldPhase+Math.max(0,time-this.holdUntil)*1.54;
    this.flow.set(phase,0,this.yaw,this.pitch);
   }else this.flow.set(time*1.54+i*1.63,.24+.58*pressed,.07*Math.sin(time+i),.09*Math.cos(time+i));
