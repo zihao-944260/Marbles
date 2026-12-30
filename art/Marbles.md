@@ -1,5 +1,15 @@
 # 弹珠铁盒
 
+铁盒前五格依次为金色猫眼、蓝色旋风、橘子汽水、暴雨之眼、盛夏西瓜，后三格预留。点击已拥有的弹珠可装配，拖动可旋转。存档 ID 和解锁条件见 [Progression.ts](../assets/Progression.ts)。
+
+[Glass.effect](../assets/resources/Glass.effect) 在弹珠局部坐标中追踪折射光线。蓝色旋风由三片曲面和片间的染色玻璃组成。其余三颗使用 [原图纹理](../assets/collection/inclusions.jpg)，沿折射光路积分颜色分布的厚度和重心，按重心取样以避免重复轮廓。铁盒保留原图的正面光照，对局根据当前场地计算折射。桌面光斑由 [Inked.effect](../assets/resources/Inked.effect) 绘制，色带随弹珠转动。
+
+珠芯纹理作为独立的 `collection` 分包提供。未装配这三款时，进入普通对局无需下载。首次打开铁盒时加载失败可以重新点击，并保留存档和当前装配。
+
+## 旧版造型存档
+
+以下位置与模型说明只对应早期版本，供查阅 Blender 源文件和旧存档使用。
+
 第 2、5、7、8 颗使用[三维网格](../assets/GlassModels.ts)。铁盒和对局共用模型，按后壁、动态珠芯和透明前壳分层绘制。[材质代码](../assets/resources/Glass.effect)驱动顶点和颜色变化。折射采用近似放大，水流采用程序动画。
 
 [Blender 文件](RefinedCores.blend)是相同网格的静态可编辑副本，外壳以线框显示。修改游戏造型时请更新 TypeScript 中的参数化网格。

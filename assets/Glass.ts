@@ -1,6 +1,7 @@
 import {EffectAsset,Material,Mesh,Node,MeshRenderer,utils,Texture2D,Vec4} from 'cc';
 import {modelGeometry,modelSkins} from './GlassModels';
 import {R} from './Dynamics';
+import {loadInclusions} from './ChapterAssets';
 import {stir} from './Current';
 
 // Shader design numbers are independent of acquisition order and saved progress.
@@ -10,9 +11,21 @@ export function rewardDesign(id:string){
  const index=designs[id];
  return index>=9&&index<=12?index:0;
 }
+function usesInclusions(id:string){
+ return id==='orange'||id==='storm'||id==='melon';
+}
 // Reuse the same indexed buffers across every marble in the scene.
 export class CoreMeshes {
- constructor(readonly inclusions:Texture2D){}
+ private textureJob:Promise<void>;
+ inclusions:Texture2D;
+ // One request for the cover, case and arena. A failed download is retryable.
+ prepare(id?:string){
+  if(id&&!usesInclusions(id))return Promise.resolve();
+  if(!this.textureJob)this.textureJob=loadInclusions().then(texture=>{
+   this.inclusions=texture;
+  }).catch(err=>{this.textureJob=null;throw err});
+  return this.textureJob;
+ }
  private meshes=new Map<string,Mesh>();
  get(id:string){
   if(!this.meshes.has(id))this.meshes.set(id,utils.createMesh(modelGeometry(id)));
@@ -62,17 +75,21 @@ export class Glass {
   this.mat.initialize({effectAsset:effect,technique:preview?1:0});
   this.mat.setProperty('mainTexture',room);
   this.mat.setProperty('classroom',room);
-  if(library)this.mat.setProperty('inclusions',library.inclusions);
  }
- setEnvironment(room:Texture2D){
+ setEnvironment(room:Texture2D,rims:Vec4,registration:Vec4){
+  this.mat.setProperty('rails',rims);
+  this.mat.setProperty('field',registration);
   if(this.room===room)return;
   this.room=room;
   this.mat.setProperty('mainTexture',room);
   for(const mat of [this.mat,this.shell,this.interior])mat?.setProperty('classroom',room);
  }
  setDesign(id:string){
-  const index=designs[id]??0;
+  // A returning player may see the cover before their bundle has arrived.
+  const textured=usesInclusions(id);
+  const index=textured&&!this.library?.inclusions?0:(designs[id]??0);
   if(index===this.params.x)return;
+  if(textured&&index)this.mat.setProperty('inclusions',this.library.inclusions);
   this.modeled=modelSkins.includes(id);
   this.skillOn=false;
   if(this.modeled){

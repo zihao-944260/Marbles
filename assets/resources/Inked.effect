@@ -168,18 +168,35 @@ CCProgram desk-fs %{
       vec3 ink=vec3(.105,.046,.031);
       if(params.y>.5){
         // Focus the window on the desk just beyond the contact point.
-        vec2 beam=foot-vec2(.77,.47);
-        beam=vec2(beam.x+.22*beam.y,beam.y-.22*beam.x);
-        float arc=beam.y+1.12*beam.x*beam.x;
-        float glint=exp(-16.*beam.x*beam.x-84.*arc*arc);
-        float glow=exp(-6.*beam.x*beam.x-19.*beam.y*beam.y);
-        vec3 dye=vec3(.21,.56,1.);
-        if(params.y<9.5)dye=vec3(1.,.57,.035);
-        else if(params.y<10.5)dye=vec3(.67,.77,.97);
-        else if(params.y<11.5)dye=mix(vec3(.44,.83,.19),vec3(1.,.28,.39),smoothstep(-.17,.05,beam.x));
-        float light=(.42*glow+.60*glint)*heightFade;
-        ink=mix(ink,mix(dye,vec3(1.,1.,.98),glint),min(1.,light*1.85));
-        alpha=max(alpha,light);
+        // Rotate the tinted lobes with the inclusion while the white
+        // focal arc stays on the side opposite the classroom window.
+        vec2 focus=vec2(dot(foot,axis),dot(foot,vec2(-axis.y,axis.x)));
+        vec2 roll=params.zw;
+        vec2 beam=focus-vec2(1.13,.052)-.09*roll;
+        float bend=1.43+.61*roll.y;
+        float arc=beam.x+bend*beam.y*beam.y+.27*roll.x*beam.y;
+        float flare=exp(-78.*arc*arc-15.*beam.y*beam.y);
+        vec2 glint=beam-vec2(.124*roll.x,-.18*roll.y);
+        float spark=exp(-87.*glint.x*glint.x-117.*glint.y*glint.y);
+        float halo=exp(-3.8*beam.x*beam.x-7.1*beam.y*beam.y);
+        float split=beam.y+.12*roll.x+.09*roll.y;
+        float strand=exp(-7.*beam.x*beam.x-88.*split*split);
+        float fringe=exp(-15.*beam.x*beam.x-84.*(split+.195)*(split+.195));
+        vec3 dye=vec3(.09,.42,1.);
+        vec3 edge=vec3(.11,.89,1.);
+        if(params.y<9.5){dye=vec3(1.,.41,.018);edge=vec3(1.,.77,.09);}
+        else if(params.y<10.5){dye=vec3(.38,.58,.96);edge=vec3(.82,.91,1.);}
+        else if(params.y<11.5){dye=vec3(1.,.14,.26);edge=vec3(.45,.97,.17);}
+        float fade=heightFade*heightFade;
+        float tint=(.33*halo+.56*strand+.51*fringe)*fade;
+        vec3 caustic=mix(dye,edge,fringe/(.21+fringe+strand));
+        float core=(.61*flare+.48*spark)*fade;
+        // Composite light over the contact shadow without losing its foot.
+        float light=min(1.,tint+.86*core);
+        vec3 lit=mix(caustic,vec3(1.,.995,.95),min(1.,core*1.23));
+        float combined=light+alpha*(1.-light);
+        ink=mix(ink,lit,light/max(.0001,combined));
+        alpha=combined;
       }
       return vec4(ink,alpha);
     }

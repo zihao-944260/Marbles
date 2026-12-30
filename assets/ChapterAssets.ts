@@ -30,6 +30,12 @@ function textures(pack:AssetManager.Bundle,names:string[]):Promise<Texture2D[]>{
  });
 }
 
+// Only the three textured reward cores require the collection bundle.
+export async function loadInclusions(){
+ const [texture]=await textures(await bundle('collection'),['inclusions']);
+ return texture;
+}
+
 export async function loadCast(){
  const [[faces],[fans,teacher,incidents,gestures]]=await Promise.all([
   bundle('chapter1').then(pack=>textures(pack,['classmates'])),

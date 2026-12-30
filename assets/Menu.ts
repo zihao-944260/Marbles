@@ -47,6 +47,20 @@ export class Menu {
   return p.phase==='choice'&&p.bossWon?chapters[p.group-1].venue:p.venue;
  }
  private loadingHint='';
+ private async openCollection(){
+  const id=this.requestId;
+  this.loadingHint='正在打开弹珠铁盒…';
+  try{
+   await this.cores.prepare();
+   if(id!==this.requestId)return;
+   this.loadingHint='';this.modal='collection';
+  }catch(error){
+   if(id!==this.requestId)return;
+   this.loadingHint='弹珠加载失败，请点击铁盒重试';
+   console.warn('Collection unavailable',error);
+  }
+  this.draw();
+ }
  private async loadSelection(venue:Venue,action:'quick'|'new'|'start'|'cross'|'enter'){
   const id=this.requestId;
   this.requestedVenue=venue;
@@ -940,7 +954,7 @@ export class Menu {
     if(this.photoError)this.openClass(this.page,this.inspected);
     else if(this.photoFrames.has(this.inspected))this.progress.selectCharacter(this.inspected);
     break;
-   case 'collection':this.modal='collection';break;
+   case 'collection':this.openCollection();break;
    case 'closeCollection':this.modal='';break;
    case 'stats':this.modal='stats';break;
    case 'closeStats':this.modal='';break;

@@ -46,12 +46,12 @@ function cut(p:number[]){
   if(i<0)break;ids.splice(i,1);
  }return tri;
 }
-type Ball=Body & {red:number,ball:Node,shade:Node,glass:Glass,rotation:Quat,flash:number,dustDistance:number,waterDistance:number,drift:number};
+type Ball=Body & {red:number,ball:Node,shade:Node,shadow:Material,light:Vec4,glass:Glass,rotation:Quat,flash:number,dustDistance:number,waterDistance:number,drift:number};
 const pull=184,dead=12;
 const trailCapacity=36,impactCapacity=28;
 @ccclass('Marbles')
 export class Marbles extends Component{
- private ink:EffectAsset;private atlas:Texture2D;private root:Node;
+ private ink:EffectAsset;private root:Node;
  private acting=new Acting();
  private sound=new Sound();
  private menu:Menu;
@@ -87,7 +87,6 @@ export class Marbles extends Component{
  private yard:Material;
  private yardShadow:Material;
  private deskPaint:Material;
- private playerShadow:Material;
  private daylight=new Vec4();
  private summer=new Vec4(247,636,0,-1);
  private topAngle=0;
@@ -152,10 +151,9 @@ export class Marbles extends Component{
   this.sound.load(this.node);
   this.fitScreen();
   resources.load(['Inked','Glass','Court','Courtyard','Yearbook'],EffectAsset,(err,effects)=>{if(err)throw err;this.ink=effects[0];
-   resources.load(['atlas/texture','room/texture','inclusions/texture'],Texture2D,(err,[atlas,room,inclusions])=>{
+   resources.load('room/texture',Texture2D,(err,room)=>{
     if(err)throw err;
-    this.cores=new CoreMeshes(inclusions);
-    this.atlas=atlas;
+    this.cores=new CoreMeshes();
     this.sports=new Material();this.sports.initialize({effectAsset:effects[2]});
     this.sportsShadow=new Material();this.sportsShadow.initialize({effectAsset:effects[2],technique:1});
     this.yard=new Material();this.yard.initialize({effectAsset:effects[3]});
@@ -213,7 +211,8 @@ export class Marbles extends Component{
  }
  private material(tex:Texture2D,mode=0,red=0){
   const m=new Material();m.initialize({effectAsset:this.ink,technique:mode>=2&&mode<4?1:0});
-  m.setProperty('mainTexture',tex);m.setProperty('params',new Vec4(mode,red,0,1));return m;
+  if(tex)m.setProperty('mainTexture',tex);
+  m.setProperty('params',new Vec4(mode,red,0,1));return m;
  }
  private mesh(name:string,mat:Material,positions:number[],uvs:number[],indices:number[]){
   const n=new Node(name);n.parent=this.root;
@@ -366,14 +365,13 @@ export class Marbles extends Component{
   const hud=this.node.children.slice(hudStart);
   this.arenaUI.push(...hud.filter(n=>n!==overlay));
   const sphere=utils.createMesh(primitives.sphere(R,{segments:40}));
-  const shadow=this.material(this.atlas,2);
-  this.playerShadow=this.material(this.atlas,2);
   for(let i=0;i<(maxTeam+1)*2;i++){
    const red=+(i>maxTeam);
    let ball=new Node(red?'Ruby':'Lagoon');ball.parent=this.root;
    let renderer=ball.addComponent(MeshRenderer);renderer.mesh=sphere;
    const surface=new Glass(glassEffect,room,false,renderer,this.cores);
-   this.pool.push({ball,shade:this.plane('Contact shadow',red?shadow:this.playerShadow,2.4*R,2.4*R),x:0,y:0,vx:0,vy:0,red,glass:surface,fall:0,
+   const shadow=this.material(null,2);
+   this.pool.push({ball,shadow,light:new Vec4(2,0,0,0),shade:this.plane('Contact shadow',shadow,2.4*R,2.4*R),x:0,y:0,vx:0,vy:0,red,glass:surface,fall:0,
     rotation:new Quat(),rollX:0,rollY:0,spin:0,flash:0,dustDistance:0,waterDistance:-1,drift:0});
   }
   const field=this.root.children.slice(fieldStart);
@@ -381,7 +379,7 @@ export class Marbles extends Component{
   for(const b of this.pool){b.ball.parent=this.table;b.shade.parent=this.table}
   // Pool outside the menu visibility group so hidden puffs stay hidden.
   for(let i=0;i<trailCapacity+impactCapacity;i++){
-   const mat=this.material(this.atlas,3.25);
+   const mat=this.material(null,3.25);
    const node=this.plane('Table particle',mat,1,1);node.parent=this.table;node.active=false;
    this.particles.push({node,mat,params:new Vec4(3.25,0,0,0),born:0,x:0,y:0,size:0,opacity:0,dx:0,dy:0,life:0,lift:0});
   }
@@ -407,14 +405,15 @@ export class Marbles extends Component{
     mat.setProperty('rims',rims);
     mat.setProperty('registration',vertical);
    }
-   for(const b of this.pool)b.glass.setEnvironment(environment);
+   for(const b of this.pool)b.glass.setEnvironment(environment,rims,vertical);
   },async venue=>{
    const selected=this.progress.character;
    const group=selected?chapterIndex(selected):0;
-   await Promise.all([this.prepareScenery(venue),this.prepareCast(),
+   await Promise.all([this.prepareScenery(venue),this.prepareCast(),this.cores.prepare(this.progress.equipped),
     selected?this.prepareBacks(group):null,
     group&&chapters[group].venue!==venue?this.portraitSheet(group):null]);
   },yearbook,group=>this.portraitSheet(group),()=>this.match);
+  this.cores.prepare(this.progress.equipped).catch(error=>console.warn('Cover texture unavailable',error));
   show(true);this.cover();this.ready=true;
   // Let the menu render before requesting the two match bundles.
   this.scheduleOnce(()=>{
@@ -428,7 +427,7 @@ export class Marbles extends Component{
  onDestroy(){input.off(Input.EventType.TOUCH_START,this.press,this);
 input.off(Input.EventType.TOUCH_MOVE,this.move,this);
 input.off(Input.EventType.TOUCH_END,this.release,this);
-input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();this.yard?.destroy();this.yardShadow?.destroy();this.playerShadow?.destroy();this.sports?.destroy();this.sportsShadow?.destroy();this.pool.forEach(b=>b.glass.destroy());this.menu?.destroy();this.cores?.destroy();this.particles.forEach(p=>p.mat.destroy());this.models.forEach(mesh=>mesh.destroy());this.propPaint.forEach(mat=>mat.destroy())}
+input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();this.yard?.destroy();this.yardShadow?.destroy();this.sports?.destroy();this.sportsShadow?.destroy();this.pool.forEach(b=>{b.glass.destroy();b.shadow.destroy()});this.menu?.destroy();this.cores?.destroy();this.particles.forEach(p=>p.mat.destroy());this.models.forEach(mesh=>mesh.destroy());this.propPaint.forEach(mat=>mat.destroy())}
  private preloadNextChapter(){
   const {group,stage}=this.progress,next=chapters[group+1];
   if(next&&stage>=(group+1)*seniorSlot-1)
@@ -486,11 +485,12 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    for(const key of this.wakes)this.sports.setProperty(key,new Vec4(0,0,-1,0));
    this.wakeIndex=0;
   }
-  // Share the same projection for the whole team. Keep cover shadows flat.
+  // Keep the cover flat. Each rolling core tints a different part of the focus.
   const caustic=home?0:rewardDesign(this.progress.equipped);
-  this.playerShadow.setProperty('params',new Vec4(2,caustic,0,1));
   this.balls=[];
   this.pool.forEach((b,i)=>{
+   b.light.set(2,b.red?0:caustic,0,0);
+   b.shadow.setProperty('params',b.light);
    const slot=i%(maxTeam+1);
    const pos=start?.teams[b.red][slot];
    b.ball.active=b.shade.active=home?slot<3:!!pos;
@@ -586,7 +586,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   }
   const slot=shadow?1:0;
   if(!this.propPaint[slot]){
-   const mat=this.material(this.atlas,shadow?2:0);
+   const mat=this.material(null,shadow?2:0);
    mat.setProperty('params',new Vec4(6,0,0,shadow?.16:1));this.propPaint[slot]=mat;
   }
   if(model.getSharedMaterial(0)!==this.propPaint[slot])model.setSharedMaterial(this.propPaint[slot],0);
@@ -1192,9 +1192,10 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   this.displacement=dx;
   this.table.setPosition(dx,Math.abs(dx)*.32,0);
   this.table.angle=dx*.024;
+  const a=this.table.angle*Math.PI/180;
+  const shift=new Vec4(dx,Math.abs(dx)*.32,Math.cos(a),Math.sin(a));
+  for(const b of this.pool)if(!b.red)b.glass.mat.setProperty('tablePose',shift);
   if(this.menu.venue==='court'){
-   const a=this.table.angle*Math.PI/180;
-   const shift=new Vec4(dx,Math.abs(dx)*.32,Math.cos(a),Math.sin(a));
    this.sports.setProperty('shift',shift);
    this.sportsShadow.setProperty('shift',shift);
   }
@@ -1392,6 +1393,15 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    const height=loan?Math.max(0,.8*point.y+.6*(point.z+D)-R):0;
    const spread=1+Math.min(.85,height/260);
    b.shade.setScale(spread,spread,1);
+   if(b.light.y){
+    // Project the core's rotated X axis onto the sloped table.
+    const q=b.ball.rotation;
+    const x=1-2*(q.y*q.y+q.z*q.z);
+    const y=-1.2*(q.x*q.y+q.z*q.w)+1.6*(q.x*q.z-q.y*q.w);
+    if(x!==b.light.z||y!==b.light.w){
+     b.light.z=x;b.light.w=y;b.shadow.setProperty('params',b.light);
+    }
+   }
    const v=speed(b);
    if(!b.fall)fastest=Math.max(fastest,v);
   }

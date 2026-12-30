@@ -6,6 +6,9 @@ CCEffect %{
       properties: &glass
         mainTexture: { value: white }
         inclusions: { value: white }
+        rails: { value: [0, 0, 0, 0] }
+        field: { value: [0, 0, 0, 0] }
+        tablePose: { value: [0, 0, 1, 0] }
         classroom: { value: white }
         params: { value: [0, 0, 0, 0] }
         flow: { value: [0, 0, 0, 0] }
@@ -123,7 +126,7 @@ CCProgram glass-fs %{
   uniform sampler2D mainTexture;
   uniform sampler2D inclusions;
   // params: design, team, flash, skill. flow: phase, energy, lateral and forward momentum.
-  uniform Glass { vec4 params; vec4 flow; };
+  uniform Glass { vec4 params; vec4 flow; vec4 rails; vec4 field; vec4 tablePose; };
 
   mat2 turn(float a){
     float c=cos(a),s=sin(a);
@@ -300,6 +303,27 @@ CCProgram glass-fs %{
         }else{back=layer;second=t;}
       }
     }
+    // Fused glass between the leaves is clearest face-on. A side view
+    // sees its cross section, tinted by the blue and turquoise edges.
+    vec3 ray=vec3(d.x,d.y*lengthY,d.z);
+    vec3 entry=vec3(o.x,o.y*lengthY,o.z);
+    float side=smoothstep(.27,.90,abs(refract(-ray,-entry,1.51).x));
+    if(side>.001){
+      float closest=-dot(entry,ray),mass=0.,tint=0.;
+      for(int i=0;i<12;i++){
+        vec3 p=o+d*(closest+(float(i)-5.5)*.069);
+        float h=p.y;
+        if(abs(h)>.99)continue;
+        float width=1.-h*h;
+        float x=p.x-.087*sin(3.14159*h);
+        float z=p.z-(1.09*h-.11)*p.x+.56*p.x*p.x;
+        vec2 q=vec2(x/.169,z/.119)/max(.021,width);
+        float w=1.-smoothstep(.18,1.22,dot(q,q));
+        mass+=w;tint+=w*smoothstep(-.87,.56,q.y+.54*q.x);
+      }
+      vec3 blue=mix(vec3(.014,.081,.57),vec3(.17,.73,.86),tint/max(.001,mass));
+      base=mix(base,blue,.91*side*(1.-exp(-.65*mass)));
+    }
     return mix(mix(base,back.rgb,back.a),front.rgb,front.a);
   }
 
@@ -346,7 +370,7 @@ CCProgram glass-fs %{
     float eta=1./1.51;
     float rho=length(p.xy);
     float r=min(.976,rho/(eta+.36*p.z));
-    for(int k=0;k<4;k++){
+    for(int k=0;k<3;k++){
       float h=sqrt(max(.0001,1.-r*r)),g=sqrt(1.-eta*eta*r*r);
       float sa=r*(g-eta*h),ca=h*g+eta*r*r;
       float f=eta*r+p.z*sa-rho*ca;
@@ -356,82 +380,35 @@ CCProgram glass-fs %{
     return p.xy*(r/max(.00001,rho));
   }
 
-  // The same optical pattern crosses several depths in the molten glass.
-  // Refraction brings them into register from the front. From the side,
-  // the paler folds separate from the body, leaving the glass in between.
+  // Optical density inside a curved inclusion. Pigment occupies a continuous
+  // volume instead of repeating the design on several transparent sheets.
   vec3 rewardCore(vec3 base,vec3 n,vec3 o,vec3 d,float id,bool detail){
     bool soda=id<9.5,storm=abs(id-10.)<.5;
-    vec3 fixedLight=pigment(n.xy,id);
-    float missing=dyeMask(fixedLight,n.xy,id);
-    // Neither the reflections nor a second copy of the pigment should travel
-    // with the inclusions. Reconstruct the exposed desk as the folds turn.
     vec3 eye=refract(-d,-o,1.51);
-    float offAxis=smoothstep(.002,.43,length(eye-vec3(0.,0.,1.)));
-    float envelope;
-    if(soda)envelope=1.-smoothstep(.62,.86,abs(n.x-.18*n.y));
-    else if(storm)envelope=1.-smoothstep(.82,.987,length(n.xy-vec2(.012,-.08)));
-    else envelope=1.-smoothstep(.47,.82,abs(n.x+.88*n.y+.14));
-    vec4 front=vec4(0.),middle=vec4(0.),farLayer=vec4(0.);
-    vec3 depth=vec3(3.);
-    for(int j=0;j<3;j++){
-      vec3 curve,slope;
-      if(storm){
-        curve=j==0?vec3(.46,.39,.32):j==1?vec3(-.44,.27,-.36):vec3(.22,-.35,.33);
-        slope=j==0?vec3(-.054,-.08,.012):j==1?vec3(.04,.07,.25):vec3(.08,-.06,-.117);
-      }else if(soda){
-        curve=j==0?vec3(-.72,.82,-.06):j==1?vec3(-.5,.58,.061):vec3(-.93,.68,.03);
-        slope=j==0?vec3(-.15,.014,.076):j==1?vec3(-.094,.01,-.046):vec3(-.13,-.008,.172);
-      }else{
-        curve=j==0?vec3(-.41,-.48,.37):j==1?vec3(-.5,-.44,.46):vec3(-.34,-.56,.34);
-        slope=j==0?vec3(-.084,.22,.079):j==1?vec3(-.134,.23,.005):vec3(-.063,.14,.159);
-      }
-      vec2 grad=2.*curve.xz*o.xy+curve.y*o.yx+slope.xy;
-      float A=dot(curve,d.xxy*d.xyy);
-      float B=dot(grad,d.xy)-d.z;
-      float C=dot(curve,o.xxy*o.xyy)+dot(slope,vec3(o.xy,1.))-o.z;
-      float det=B*B-4.*A*C;
-      if(det<0.)continue;
-      float q=-.5*(B+(B<0.?-1.:1.)*sqrt(det));
-      vec2 roots=vec2(abs(q)<.000001?0.:C/q,abs(A)<.000001?0.:q/A);
-      for(int i=0;i<2;i++){
-        float t=i==0?roots.x:roots.y;
-        if(t<=0.||t>=depth.z)continue;
-        vec3 p=o+t*d;
-        if(dot(p,p)>.87)continue;
-        vec3 normal=normalize(vec3(-2.*curve.xz*p.xy-curve.y*p.yx-slope.xy,1.));
-        float face=abs(dot(d,normal));
-
-        vec2 uv=projectDye(p);
-        if(dot(uv,uv)>.974)continue;
-        vec3 c=pigment(uv,id);
-        float a=dyeMask(c,uv,id);
-        float shade=smoothstep(.69,1.10,uv.y-uv.x)*offAxis;
-        if(!soda&&!storm){
-          float green=1.-smoothstep(-.53,-.43,uv.x+.86*uv.y);
-          vec3 transmitted=mix(vec3(.61,.18,.213),vec3(.24,.42,.051),green);
-          float fold=smoothstep(-.76,-.57,uv.x+.86*uv.y)*(1.-smoothstep(.04,.26,uv.x+.86*uv.y));
-          c=mix(c,transmitted,shade*smoothstep(.23,.55,c.b));
-          a=mix(a,fold*(1.-smoothstep(.79,.96,length(uv))),shade);
-        }
-        float pale=smoothstep(.32,.72,c.g);
-        if(j==1)a*=storm?.29:.32;
-        if(j==2)a*=.075+.45*pale;
-        float tilt=offAxis;
-        float sheen=pow(max(0.,1.-face),3.)*tilt;
-        vec4 layer=vec4(c*(1.-.12*tilt*(1.-face))+vec3(.31,.33,.38)*sheen,a);
-        layer.a*=smoothstep(0.,.15,face);
-        if(layer.a<=.001)continue;
-        if(t<depth.x){
-          farLayer=middle;middle=front;front=layer;depth=vec3(t,depth.xy);
-        }else if(t<depth.y){
-          farLayer=middle;middle=layer;depth.zy=vec2(depth.y,t);
-        }else{farLayer=layer;depth.z=t;}
-      }
+    float offAxis=smoothstep(.0,.36,length(eye-vec3(0.,0.,1.)));
+    float side=clamp(1.-abs(eye.z),0.,1.);
+    // The reference lighting is reserved for the case. In a match the
+    // background comes entirely from the refracted playing surface.
+    vec3 fixedLight=detail?pigment(n.xy,id):base;
+    float missing=detail?dyeMask(fixedLight,n.xy,id):0.;
+    float closest=-dot(o,d);
+    float path=sqrt(max(0.,closest*closest-.36));
+    float lo=closest-path,hi=closest+path;
+    // Restrict the integral to the portion inside the glass dye.
+    if(abs(d.z)>.001){
+      vec2 ends=(vec2(-.33,.38)-o.z)/d.z;
+      lo=max(lo,min(ends.x,ends.y));
+      hi=min(hi,max(ends.x,ends.y));
     }
+    float stride=max(0.,hi-lo)/(detail?16.:10.);
+    vec3 moment=vec3(0.);
+    float mass=0.,ahead=0.;
     vec4 bubble=vec4(0.);
+    float airDepth=3.;
     if(soda){
-      // The original nine bubbles have different distances to the lens.
+      // Place the original bubbles at separate depths in the molten glass.
       for(int j=0;j<9;j++){
+        if(!detail&&j>5)break;
         vec4 b;
         if(j==0)b=vec4(114.,7.,.23,20.);
         else if(j==1)b=vec4(88.,-82.,.085,18.);
@@ -450,22 +427,117 @@ CCProgram glass-fs %{
         float t=dot(center-o,d);
         vec3 delta=o+t*d-center;
         float r=length(delta)/(b.w*(.67+.38*b.z));
-        if(r>1.32)continue;
+        if(r>1.32||t>=airDepth)continue;
         vec2 offset=delta.xy+vec2(.51,.17)*delta.z;
         vec2 uv=b.xy+b.w*r*offset/max(.00001,length(offset));
-        float visibility=t>depth.x?1.-front.a:1.;
-        bubble=vec4(pigment(uv,id),visibility*(1.-smoothstep(.97,1.30,r)));
+        vec3 original=pigment(uv,id);
+        float ring=exp(-18.*abs(r-.9));
+        vec3 air=base*(.84-.37*exp(-14.*abs(r-.73)))+vec3(.43,.57,.67)*ring;
+        air+=vec3(.74,.84,1.)*exp(-9.*dot(delta/b.w+vec3(.31,-.34,.0),delta/b.w+vec3(.31,-.34,.0)));
+        bubble=vec4(mix(original,air,offAxis*.88),1.-smoothstep(.97,1.23,r));
+        airDepth=t;
       }
     }
-    float panes=smoothstep(.43,.65,fixedLight.b)*smoothstep(.84,1.02,n.y-n.x);
-    float clean=max(smoothstep(.04,.67,missing),offAxis*envelope);
-    float windowRegion=(soda||storm)?smoothstep(.88,1.04,n.y-n.x):0.;
-    clean*=1.-windowRegion*offAxis;
-    vec3 col=detail?mix(fixedLight,base,clean):base;
-    col=mix(col,farLayer.rgb,farLayer.a);
-    col=mix(mix(col,middle.rgb,middle.a),front.rgb,front.a);
-    col=mix(col,bubble.rgb,bubble.a);
-    return detail?mix(col,fixedLight,panes):col;
+
+    for(int k=0;k<16;k++){
+      if((!detail&&k>=10)||stride<=0.)break;
+      float t=lo+(float(k)+.5)*stride;
+      vec3 p=o+t*d;
+      float h,thickness;
+      if(storm){
+        float r2=dot(p.xy,p.xy);
+        h=.26*r2+.43*p.x*p.y-.086*p.y-.021;
+        thickness=.177-.09*r2;
+      }else if(soda){
+        h=-.51*p.x*p.x+.76*p.x*p.y-.07*p.y*p.y-.15*p.x+.037;
+        thickness=.135-.055*p.y+.029*sin(7.*p.y);
+      }else{
+        h=-.33*p.x*p.x-.46*p.x*p.y+.29*p.y*p.y-.08*p.x+.15*p.y;
+        thickness=.149-.089*dot(p.xy,p.xy);
+      }
+      float u=(p.z-h)/thickness;
+      if(abs(u)>1.12)continue;
+      // Integrate an optical centroid, not a series of coloured planes.
+      // This gives one continuous texture coordinate even at grazing angles.
+      vec2 q=p.xy/(.67+.39*p.z);
+      float w=1.-smoothstep(.27,1.12,abs(u));
+      w*=1.-smoothstep(.66,1.31,dot(q,q));
+      if(soda){
+        float x=-.225+.533*smoothstep(-.29,.43,q.y)-.18*smoothstep(.4,.88,q.y);
+        float width=.59-.34*smoothstep(-.31,.4,q.y)-.14*smoothstep(.42,.89,q.y);
+        w*=1.-smoothstep(width*.55,width*1.2,abs(q.x-x));
+      }else if(storm){
+        vec2 eyeSpace=q-vec2(.15,-.088);
+        w*=.23+.77*smoothstep(.10,.39,length(eyeSpace));
+      }else{
+        float band=q.x+.86*q.y+.207+.058*sin(5.*q.y);
+        w*=1.-smoothstep(.34,.65,abs(band));
+      }
+      moment+=w*p;
+      mass+=w;
+      if(t<airDepth)ahead+=w;
+    }
+    vec3 centre=moment/max(mass,.0001);
+    vec2 uv=projectDye(centre);
+    // Sampling beyond the amber edge would bake the original air pockets
+    // into the rotating ribbon in addition to the nine real spheres.
+    vec2 sampleUV=uv;
+    if(soda){
+      float right=.212+.203*smoothstep(-.21,.39,uv.y)-.076*smoothstep(.46,.76,-uv.y);
+      sampleUV.x-=max(0.,uv.x-right)*offAxis;
+    }
+    vec3 c=pigment(sampleUV,id);
+    float a=dyeMask(c,uv,id);
+    float avoidWindow=smoothstep(.62,1.09,uv.y-uv.x)*offAxis;
+    if(soda){
+      // Prevent desk pixels outside the bulb from tinting the side walls.
+      float amber=clamp((c.r-c.b)*2.25,0.,1.);
+      c=mix(c,vec3(.81,.36,.031),.65*offAxis*(1.-amber)*(1.-smoothstep(.66,.91,c.r)));
+    }
+    if(!soda&&!storm){
+      float band=uv.x+.86*uv.y;
+      float rind=smoothstep(-.043,.033,c.g-c.r)*smoothstep(.01,.08,c.g-c.b);
+      a=max(a,rind*(1.-smoothstep(-.42,-.17,band)));
+      float green=1.-smoothstep(-.54,-.43,band);
+      vec3 top=mix(vec3(.61,.18,.213),vec3(.24,.42,.051),green);
+      float fold=smoothstep(-.71,-.54,band)*(1.-smoothstep(.01,.23,band));
+      c=mix(c,top,avoidWindow*smoothstep(.19,.47,c.b));
+      a=mix(a,fold*(1.-smoothstep(.75,.94,dot(uv,uv))),avoidWindow);
+    }
+    float density=stride*mass;
+    float rim=exp(-16.*abs(density-.054));
+    float trace=centre.z+.046*sin(6.*centre.y+2.*centre.x);
+    if(storm)trace+=.062*sin(5.*centre.x-4.*centre.y);
+    if(!soda&&!storm){
+      float seam=trace+.088-.046*sin(6.*centre.y);
+      float strip=exp(-34.*abs(seam))*smoothstep(.20,.80,side);
+      c=mix(c,vec3(.175,.436,.03),strip);
+    }
+    float fibre=sin(75.*trace+6.*centre.x)+.38*sin(154.*trace);
+    float gleam=exp(-145.*abs(trace-.058));
+    float turnAmount=smoothstep(.13,.92,side);
+    vec3 dye=soda?vec3(.86,.36,.012):storm?vec3(.14,.19,.32):vec3(.81,.21,.27);
+    c=mix(c,dye,.31*turnAmount);
+    c*=1.+offAxis*((.023+.044*side)*fibre-.16*smoothstep(.1,.5,density));
+    c+=vec3(.86,.94,1.)*offAxis*(.115*gleam+.127*rim);
+    a=mix(a,.81,turnAmount*.89);
+    a*=1.-smoothstep(.77,.98,dot(uv,uv))*offAxis;
+    float through=1.-a*(1.-exp(-density*27.));
+    float visible=1.-a*(1.-exp(-ahead*stride*27.));
+    vec3 emission=c*(1.-through);
+    vec3 background=base;
+    if(detail){
+      // Restore the clear lens where the centre has moved. The window
+      // reflection belongs to the outer sphere, never to the rotating dye.
+      float clean=max(smoothstep(.04,.87,missing)*.19,offAxis);
+      background=mix(fixedLight,base,clean);
+    }
+    vec3 col=emission+through*background;
+    col=mix(col,bubble.rgb,bubble.a*visible);
+    float pane=smoothstep(.43,.65,fixedLight.b)*smoothstep(.84,1.02,n.y-n.x);
+    if(detail)col=mix(col,fixedLight,pane*(1.-offAxis));
+    float window=smoothstep(.45,.85,base.b)*smoothstep(.73,1.09,n.y-n.x);
+    return mix(col,base,max(window,smoothstep(.69,.966,dot(n.xy,n.xy)))*offAxis);
   }
 
   // The glass reflects the window in view space. Only the glass threads
@@ -526,6 +598,60 @@ CCProgram glass-fs %{
   vec2 roomUV(vec2 pixel){
     return clamp((vec2(1019.,381.)+pixel*vec2(.777,.764))/vec2(2043.,770.),.002,.998);
   }
+  // Project a ray hit on the same painted rails as the table in Inked.effect.
+  // rails = back-left/right, front-left/right; field.xy = top/bottom in pixels.
+  vec2 playfieldUV(vec2 pixel){
+    vec2 uv=roomUV(pixel);
+    if(rails.x>0.){
+      float t=clamp((pixel.y+187.5)/526.,0.,1.);
+      vec2 ends=mix(rails.xy,rails.zw,t);
+      float u=(pixel.x+423.+324.*t)/(848.+648.*t);
+      float x=mix(ends.x,ends.y,u)/2043.;
+      float shift=mix(field.x,field.y,t)-(381.+(-187.5+526.*t)*.764);
+      uv.x=mix(uv.x,x,clamp(min(uv.x,1.-uv.x)*5.,0.,1.));
+      uv.y+=shift*clamp(min(uv.y,1.-uv.y)*6.,0.,1.)/770.;
+    }else{
+      uv.y+=field.z*min(1.,min(uv.y*3.3,(1.-uv.y)*6.))/770.;
+    }
+    return clamp(uv,.002,.998);
+  }
+
+  // Markings move with the local surface. Only the arcs facing the window
+  // catch light, and very fine abrasions disappear at playing size.
+  vec3 imperfections(vec3 col,vec3 n,vec3 p,vec3 d,bool detail){
+    float flare=exp(-5.*dot(n.xy-vec2(-.49,.56),n.xy-vec2(-.49,.56)));
+    float glancing=.22+.58*flare+.39*(1.-n.z);
+    if(detail){
+      float grain=noise2(p.xy*112.+p.z*42.);
+      float arc=abs(dot(p,vec3(.73,.32,.61))-.615+.0029*(grain-.5));
+      float crossArc=abs(dot(p,vec3(-.18,.78,.52))-.469);
+      float scuff=exp(-410.*arc)*(1.-smoothstep(.06,.20,abs(p.y+.183)));
+      scuff+=.73*exp(-535.*crossArc)*(1.-smoothstep(.02,.155,abs(p.x+.633)));
+      col+=vec3(.74,.84,.93)*glancing*scuff*(.24+.38*grain);
+      vec3 cell=p*46.;
+      float grit=hash(floor(cell.xy)+floor(cell.z)*vec2(47.,113.));
+      vec3 off=fract(cell)-.5;
+      float fleck=exp(-23.*dot(off,off))*smoothstep(.92,.997,grit);
+      col+=vec3(.94,.87,.72)*(.67*glancing*fleck+.012*(grain-.5));
+    }
+    // Trapped air is inside the sphere. Its dark meniscus and bright edge
+    // change sides as the viewing ray moves across a bubble.
+    for(int i=0;i<5;i++){
+      if(!detail&&i>1)break;
+      vec3 c=i==0?vec3(.38,.24,.35):i==1?vec3(-.41,-.27,.25):
+             i==2?vec3(.403,.207,.345):i==3?vec3(-.21,.46,-.31):vec3(.045,-.424,-.227);
+      float size=i==0?.013:i==1?.009:i==2?.005:.006;
+      float t=dot(c-p,d);
+      vec3 delta=(p+t*d-c)/size;
+      float r=length(delta);
+      if(r>1.16)continue;
+      float opacity=(detail?.66:.36)*(1.-smoothstep(.58,1.7,t));
+      float rim=exp(-9.*abs(r-.86));
+      float shine=exp(-8.*dot(delta+vec3(.38,-.42,0.),delta+vec3(.38,-.42,0.)));
+      col=mix(col,col*.57+.51*rim+.68*shine,opacity*(1.-smoothstep(.92,1.16,r)));
+    }
+    return col;
+  }
   vec3 crystal(vec3 n,vec3 local,float id){
     bool detail=v_center.z> -800.;
     vec3 incoming=vec3(0.,0.,-1.);
@@ -537,14 +663,21 @@ CCProgram glass-fs %{
     vec3 right=normalize(cross(vec3(0.,1.,0.),eye));
     mat3 basis=mat3(right,cross(eye,right),eye);
     vec3 ray=basis*transmitted;
+    bool reward=id>8.5&&id<12.5;
+    bool onField=reward&&!detail;
     vec3 table=vec3(0.,.8,.6);
     vec3 origin=v_center+39.*(basis*exitPoint);
+    if(onField){
+      // Undo the desk's bump before intersecting the tilted plane.
+      mat2 unshake=mat2(tablePose.z,-tablePose.w,tablePose.w,tablePose.z);
+      origin.xy=unshake*(origin.xy-tablePose.xy);
+      ray.xy=unshake*ray.xy;
+    }
     float dist=clamp((900.+dot(origin,table))/max(.08,-dot(ray,table)),0.,780.);
     vec3 point=origin+dist*ray;
     vec2 pixel=point.xy*vec2(1310.,-1310.)/max(1.,-point.z);
     if(detail)pixel=vec2(63.,98.)+transmitted.xy*vec2(616.,-473.);
-    vec2 uv=roomUV(pixel);
-    bool reward=id>8.5&&id<12.5;
+    vec2 uv=onField?playfieldUV(pixel):roomUV(pixel);
     if(reward&&detail){
       // Frame one plank of the classroom desk in the case, clear of the joint.
       uv=(vec2(814.,509.)+transmitted.xy*vec2(194.,-109.)+vec2(0.,18.*dot(n.xy,n.xy)))/vec2(2043.,770.);
@@ -552,7 +685,7 @@ CCProgram glass-fs %{
     vec3 wood=texture(classroom,uv).rgb;
     vec2 p=n.xy;
     float r=length(p);
-    if(detail){
+    if(detail||onField){
       vec2 fringe=(reward?.00084:.0035)*r*r*p;
       wood.r=texture(classroom,uv+fringe).r;
       wood.b=texture(classroom,uv-fringe).b;
@@ -582,6 +715,11 @@ CCProgram glass-fs %{
       col+=vec3(.165,.158,.175)*smoothstep(.20,.92,p.x);
       col+=vec3(.076,.053,.028)*smoothstep(.18,.92,-p.y);
     }
+    if(onField){
+      // Keep the texture readable through the central lens; the bevel
+      // catches a smaller, cooler reflection of the upper part of the arena.
+      col=mix(col,through*vec3(.91,.934,.97),.61);
+    }
     vec3 localRay=normalize(-v_localEye);
     vec3 inner=refract(localRay,local,1./1.51);
     if(detail){
@@ -597,6 +735,7 @@ CCProgram glass-fs %{
     if(reward){
       col=rewardLight(col,room,n,local,pos,detail);
       if(id<11.5)col=rewardCore(col,n,local,inner,id,detail);
+      col=imperfections(col,n,local,inner,detail);
     }
     else{
       float fresnel=.043+.957*pow(1.-n.z,5.);

@@ -8,7 +8,7 @@ const mainLimit = 4_000_000
 const totalLimit = 30_000_000
 const packages = require('../build/wechatgame/game.json').subpackages
 const { assets } = require('../build/wechatgame/src/settings.json')
-const expected = ['common', 'chapter1', 'chapter2', 'chapter3', 'chapter4']
+const expected = ['collection', 'common', 'chapter1', 'chapter2', 'chapter3', 'chapter4']
 for (const name of expected) {
   if (!packages?.some(pkg => pkg.name === name && pkg.root === 'subpackages/' + name + '/') ||
       !assets.subpackages.includes(name) || assets.preloadBundles.some(pkg => pkg.bundle === name)) {
@@ -52,6 +52,16 @@ packBackground('resources', 'room')
 packBackground('chapter2', 'shop')
 packBackground('chapter3', 'court')
 packBackground('chapter4', 'yard')
+
+// Preserve the pigment atlas byte-for-byte, in its optional bundle only.
+const pigment = path.join(root, 'assets/collection/inclusions.jpg')
+const textureId = JSON.parse(fs.readFileSync(pigment + '.meta', 'utf8')).uuid
+const texturePath = path.join('native', textureId.slice(0, 2), textureId + '.jpg')
+const built = path.join(output, 'subpackages/collection', texturePath)
+if (!fs.readFileSync(built).equals(fs.readFileSync(pigment)) ||
+    fs.existsSync(path.join(output, 'assets/resources', texturePath))) {
+  throw new Error('珠芯纹理已变更或重复打入主包')
+}
 
 const total = totalBytes(output)
 let main = total
