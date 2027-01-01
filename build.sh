@@ -1,8 +1,8 @@
 #!/bin/bash
 cd "$(dirname "$0")"
 target=${1:-wechatgame}
-if [[ $target == wechatgame && -z "$WX_APPID" && -f build/wechatgame/project.config.json ]]; then
-  export WX_APPID="$(node -p "require('./build/wechatgame/project.config.json').appid || ''")"
+if [[ $target == wechatgame ]]; then
+  export WX_APPID="${WX_APPID:-wxd6a8d0ee79429b73}"
 fi
 mkdir -p temp
 config="$PWD/temp/landscape-$target.json"
