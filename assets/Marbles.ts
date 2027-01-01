@@ -342,9 +342,9 @@ export class Marbles extends Component{
   this.root=new Node('Classroom 3D');this.root.parent=this.node.scene;
   const camera=new Node('Table camera');camera.parent=this.root;
   const cam=camera.addComponent(Camera);this.lens=cam;cam.visibility=Layers.Enum.DEFAULT;cam.near=10;cam.far=5000;cam.priority=0;
+  this.cores=new CoreMeshes(cam);
   cam.fov=360/Math.PI*Math.atan(cy/F);
   const wood=this.deskPaint=this.material(room,-2);
-  this.cores=new CoreMeshes(cam);
   // The table and backdrop share one painting. Only the camera's visible crop changes.
   this.scenery=this.material(room,-1);
   this.panorama=this.plane('Classroom panorama',this.scenery,mid,cy);
@@ -778,10 +778,10 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
  private launch(b:Ball){
   const m=this.match;
   if(!m.use(this.power,b,this.balls))return;
+  if(!this.power&&!b.red)b.glass.fire(this.charge());
   if(!b.red){
    if(this.power&&m.boosts.final&&m.lastBlue)this.perk('最后一战 · 无限施放',2);
    else if(this.power&&m.rage[0]>0)this.perk('双重施法 · 保留怒气',2);
-  if(!this.power&&!b.red)b.glass.fire(this.charge());
    else if(this.power===Skill.Steel&&m.boosts.anvil)this.perk('重铁无双 · 质量翻倍');
    else if(m.lastBlue&&m.boosts.last)this.perk('绝地反击 · 力度翻倍');
   }
@@ -1369,6 +1369,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    return layer;
   });
  }
+ lateUpdate(){this.cores?.flush()}
  private cover(){
   const t=this.menu.homeTime,show=this.menu.onCover;
   this.homeRoot.active=show;
@@ -1392,7 +1393,6 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   for(let i=0;i<this.homeLayers.length;i++){
    const key=homePieces[i].key,layer=this.homeLayers[i];
    const pose=homePose(key,t,this.menu.depth(key),w);
- lateUpdate(){this.cores?.flush()}
    this.place(layer,pose.x,pose.y,300+i,pose.scale);
    layer.angle=pose.angle;
   }
@@ -1403,6 +1403,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    b.ball.setPosition((x-mid)*490/F,(cy-y)*490/F,-490);
    b.ball.setScale(size,size,size);
    b.ball.setRotationFromEuler(0,Math.sin(t*.8+b.red)*24,angle+(!b.red&&this.progress.equipped==='cat'?34:0));
+   b.glass.showcase(t,b.red,this.menu.depth('flick'));
    const shadowScale=r*570/(R*F);
    b.shade.setPosition((x-mid)*570/F,(cy-floor+r*.1)*570/F,-570);
    b.shade.setScale(shadowScale,.43*shadowScale,1);
@@ -1426,7 +1427,6 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
      this.sound.patrol(false);
      break;
     }
-   b.glass.showcase(t,b.red,this.menu.depth('flick'));
     this.match.beginPatrol();this.power=Skill.Normal;
     this.acting.patrol(this.t);this.sound.patrol(true);break;
    case Incident.Wind:
