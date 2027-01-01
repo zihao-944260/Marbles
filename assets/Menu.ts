@@ -1397,7 +1397,8 @@ export class Menu {
   if(this.modal==='skills'||samples)this.skillSamples.forEach((p,id)=>{
    if(p.node.active)p.glass.showcase(this.homeTime,id,this.depth('equip'+id));
   });
-  if(this.modal==='collection')this.previews.forEach((p,i)=>p.glass.showcase(this.homeTime,i,this.depth('marble'+i)));
+  if(this.modal==='collection')this.previews.forEach((p,i)=>p.glass.showcase(this.homeTime,i,
+   this.turnPreview?.i===i?1:this.depth('marble'+i)));
   const entering=this.onCover&&this.homeTime<homeEntrance;
   if((this.home&&!this.settings)||samples)this.homeTime+=dt;
   if(this.onCover)homeEffects(this.coverMarks,this.homeTime,this.width,this.height,this.depth('start'),this.flickTime);

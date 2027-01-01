@@ -195,7 +195,6 @@ export class Marbles extends Component{
   resources.load(['Inked','Glass','Court','Courtyard','Yearbook'],EffectAsset,(err,effects)=>{if(err)throw err;this.ink=effects[0];
    resources.load(['room/texture','home-classroom/texture','home-art/texture'],Texture2D,(err,images)=>{
     if(err)throw err;
-    this.cores=new CoreMeshes();
     this.sports=new Material();this.sports.initialize({effectAsset:effects[2]});
     this.sportsShadow=new Material();this.sportsShadow.initialize({effectAsset:effects[2],technique:1});
     this.yard=new Material();this.yard.initialize({effectAsset:effects[3]});
@@ -345,6 +344,7 @@ export class Marbles extends Component{
   const cam=camera.addComponent(Camera);this.lens=cam;cam.visibility=Layers.Enum.DEFAULT;cam.near=10;cam.far=5000;cam.priority=0;
   cam.fov=360/Math.PI*Math.atan(cy/F);
   const wood=this.deskPaint=this.material(room,-2);
+  this.cores=new CoreMeshes(cam);
   // The table and backdrop share one painting. Only the camera's visible crop changes.
   this.scenery=this.material(room,-1);
   this.panorama=this.plane('Classroom panorama',this.scenery,mid,cy);
@@ -781,6 +781,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   if(!b.red){
    if(this.power&&m.boosts.final&&m.lastBlue)this.perk('最后一战 · 无限施放',2);
    else if(this.power&&m.rage[0]>0)this.perk('双重施法 · 保留怒气',2);
+  if(!this.power&&!b.red)b.glass.fire(this.charge());
    else if(this.power===Skill.Steel&&m.boosts.anvil)this.perk('重铁无双 · 质量翻倍');
    else if(m.lastBlue&&m.boosts.last)this.perk('绝地反击 · 力度翻倍');
   }
@@ -1391,13 +1392,13 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   for(let i=0;i<this.homeLayers.length;i++){
    const key=homePieces[i].key,layer=this.homeLayers[i];
    const pose=homePose(key,t,this.menu.depth(key),w);
+ lateUpdate(){this.cores?.flush()}
    this.place(layer,pose.x,pose.y,300+i,pose.scale);
    layer.angle=pose.angle;
   }
   for(const b of this.balls){
    const {x,y,r,floor,angle}=homeBall(!!b.red,t,w,h,this.menu.flickTime);
    if(!b.red)b.glass.setDesign(this.progress.equipped);
-   b.glass.showcase(t,b.red);
    const size=r*490/(R*F);
    b.ball.setPosition((x-mid)*490/F,(cy-y)*490/F,-490);
    b.ball.setScale(size,size,size);
@@ -1425,6 +1426,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
      this.sound.patrol(false);
      break;
     }
+   b.glass.showcase(t,b.red,this.menu.depth('flick'));
     this.match.beginPatrol();this.power=Skill.Normal;
     this.acting.patrol(this.t);this.sound.patrol(true);break;
    case Incident.Wind:
@@ -1714,7 +1716,8 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    if(b.red&&active===Skill.Fire&&this.match.stage!==15&&this.match.stage!==19&&
       (this.cast?this.match.special:active===this.match.signature))active=Skill.Normal;
    if(active===Skill.Steel)this.reflectNearest(b);
-   b.glass.roll(dt,b.rollX+drift,b.rollY,loan?12:b.spin,b.flash,active);
+   b.glass.roll(dt,b.rollX+drift,b.rollY,loan?12:b.spin,b.flash,active,
+    b===this.picked&&!this.menu.overCancel?this.charge():0);
    const dye=active===Skill.Split?9:active===Skill.Steel||b.red?0:rewardDesign(this.progress.equipped);
    if(b.light.y!==dye){b.light.y=dye;b.shadow.setProperty('params',b.light)}
    const gy=-.6*point.y+.8*(point.z+D);

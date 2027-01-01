@@ -6,10 +6,11 @@ type Marble={id:string,name:string,rarity:string,wins:number};
 export const boxSlots:(Marble|null)[]=[
  {id:'cat',name:'金色猫眼',rarity:'稀有',wins:0},{id:'cyclone',name:'蓝色旋风',rarity:'史诗',wins:5},
  {id:'orange',name:'橘子汽水',rarity:'史诗',wins:10},{id:'storm',name:'暴雨之眼',rarity:'史诗',wins:15},
- {id:'melon',name:'盛夏西瓜',rarity:'传说',wins:20},null,null,null,
+ {id:'melon',name:'盛夏西瓜',rarity:'传说',wins:20},{id:'thunder',name:'裂空雷暴',rarity:'传说',wins:0},null,null,
 ];
 export const marbles=boxSlots.filter((m):m is Marble=>m!==null);
 const defaultMarble=marbles[0].id;
+const starterMarbles=marbles.filter(m=>m.wins===0).map(m=>m.id);
 export const upgrades=[
  {id:'power',name:'大力出奇迹',desc:'最大击发力度 +15%',max:3},
  {id:'aim',name:'神射手',desc:'瞄准线延长 250 单位',max:3},
@@ -99,7 +100,7 @@ export class Progression {
   if(!validLoadout(pair))return false;
   this.loadout=[...pair];this.refreshOffers();this.save();return true;
  }
- best=0;owned=[defaultMarble];equipped=defaultMarble;saveFailed=false;
+ best=0;owned=[...starterMarbles];equipped=defaultMarble;saveFailed=false;
  active=false;wins=0;phase:Phase='ended';
  levels:Record<string,number>={};offers:number[]=[];reward='';
  lives=3;farthest=0;drops=0;record=0;streak=0;
@@ -109,7 +110,7 @@ export class Progression {
    const data=JSON.parse(storage?.getItem(collectionKey)||'{}');
    if(validLoadout(data.loadout))this.loadout=data.loadout;
    this.best=natural(data.best);
-   if(Array.isArray(data.owned))this.owned=marbles.filter(m=>m.id===defaultMarble||data.owned.includes(m.id)).map(m=>m.id);
+   if(Array.isArray(data.owned))this.owned=marbles.filter(m=>m.wins===0||data.owned.includes(m.id)).map(m=>m.id);
    this.unlocked=Math.max(...marbles.filter(m=>this.owned.includes(m.id)).map(m=>m.wins));
    this.restoreBook(data.book);
    if(this.canEquip(data.equipped))this.equipped=data.equipped;

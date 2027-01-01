@@ -1,6 +1,6 @@
 # 弹珠铁盒
 
-铁盒前五格依次为金色猫眼、蓝色旋风、橘子汽水、暴雨之眼、盛夏西瓜，后三格预留。点击已拥有的弹珠可装配，拖动可旋转。存档 ID 和解锁条件见 [Progression.ts](../assets/Progression.ts)。
+铁盒前五格依次为金色猫眼、蓝色旋风、橘子汽水、暴雨之眼、盛夏西瓜，第六格为裂空雷暴（直接可用），后两格预留。点击已拥有的弹珠可装配，拖动可旋转。存档 ID 和解锁条件见 [Progression.ts](../assets/Progression.ts)。
 
 [Glass.effect](../assets/resources/Glass.effect) 在弹珠局部坐标中追踪折射光线。蓝色旋风由三片曲面和片间的染色玻璃组成。其余三颗使用 [原图纹理](../assets/collection/inclusions.jpg)，沿折射光路积分颜色分布的厚度和重心，按重心取样以避免重复轮廓。铁盒保留原图的正面光照，对局根据当前场地计算折射。桌面光斑由 [Inked.effect](../assets/resources/Inked.effect) 绘制，色带随弹珠转动。
 

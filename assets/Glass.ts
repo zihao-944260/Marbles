@@ -1,21 +1,30 @@
-import {EffectAsset,Material,Mesh,Node,MeshRenderer,utils,Texture2D,Vec4} from 'cc';
+import {Voltage} from './Thunder';
+import {ThunderAtlas} from './ThunderAtlas';
+import {Camera,EffectAsset,Material,Mesh,Node,MeshRenderer,utils,Texture2D,Vec4} from 'cc';
 import {modelGeometry,modelSkins} from './GlassModels';
 import {R} from './Dynamics';
 import {loadInclusions} from './ChapterAssets';
 import {stir} from './Current';
 
 // Shader design numbers are independent of acquisition order and saved progress.
-const designs:Record<string,number>={melon:11,storm:10,orange:9,cyclone:12,glass:0,green:1,milk:2,cat:3,rainbow:4,night:5,lava:6,dragon:7,ruby:8};
+const designs:Record<string,number>={melon:11,storm:10,orange:9,cyclone:12,thunder:14,glass:0,green:1,milk:2,cat:3,rainbow:4,night:5,lava:6,dragon:7,ruby:8};
 // Rewards with an analytic core also tint the focused light on the table.
 export function rewardDesign(id:string){
  const index=designs[id];
- return index>=9&&index<=12?index:0;
+ return (index>=9&&index<=12)||index===14?index:0;
 }
 function usesInclusions(id:string){
  return id==='orange'||id==='storm'||id==='melon';
 }
 // Reuse the same indexed buffers across every marble in the scene.
 export class CoreMeshes {
+ private thunder?:ThunderAtlas;
+ constructor(private lens:Camera){}
+ arcs(effect:EffectAsset){
+  if(!this.thunder)this.thunder=new ThunderAtlas(effect,this.lens);
+  return this.thunder;
+ }
+ flush(){this.thunder?.flush()}
  private textureJob:Promise<void>;
  inclusions:Texture2D;
  // One request for the cover, case and arena. A failed download is retryable.
@@ -31,7 +40,7 @@ export class CoreMeshes {
   if(!this.meshes.has(id))this.meshes.set(id,utils.createMesh(modelGeometry(id)));
   return this.meshes.get(id);
  }
- destroy(){this.meshes.forEach(mesh=>mesh.destroy())}
+ destroy(){this.thunder?.destroy();this.meshes.forEach(mesh=>mesh.destroy())}
 }
 export class Glass {
  private shell:Material;
@@ -61,6 +70,11 @@ export class Glass {
  private flow=new Vec4();
  private yaw=0;
  private pitch=0;
+ private voltage?:Voltage;
+ private volts=new Vec4();
+ private slot=0;
+ private previous=-1;
+ private hold=0;
  private heldPhase=0;
  private holdUntil=-1;
  // Keep the case still briefly after release, then resume from that angle.
@@ -90,6 +104,12 @@ export class Glass {
   const index=textured&&!this.library?.inclusions?0:(designs[id]??0);
   if(index===this.params.x)return;
   if(textured&&index)this.mat.setProperty('inclusions',this.library.inclusions);
+  if(id==='thunder'){
+   this.voltage=new Voltage();
+   this.voltage.reset(this.slot);
+   this.previous=-1;this.hold=0;
+   this.mat.setProperty('arcMap',this.library.arcs(this.effect).texture);
+  }else this.voltage=undefined;
   this.modeled=modelSkins.includes(id);
   this.skillOn=false;
   if(this.modeled){
@@ -121,13 +141,35 @@ export class Glass {
   this.display();
  }
  reset(slot:number){
+  this.slot=slot;
+  this.voltage?.reset(slot);
+  this.previous=-1;this.hold=0;
   this.flow.set(.8+slot*1.63,0,0,0);
   this.params.z=this.params.w=0;
   this.skillOn=false;this.display();this.animate(0);
   this.mat.setProperty('params',this.params);
   this.mat.setProperty('flow',this.flow);
  }
+ fire(charge:number){this.voltage?.fire(charge)}
+ private drawThunder(dt:number,aim:number,detail:boolean){
+  const state=this.voltage;
+  state.advance(dt,aim);
+  const yaw=detail?this.yaw:0,pitch=detail?this.pitch:0;
+  this.flow.set(0,state.power,yaw,pitch);
+  this.mat.setProperty('flow',this.flow);
+  this.volts.set(state.phase,state.burst,state.clock,state.age);
+  this.mat.setProperty('voltage',this.volts);
+  this.library.arcs(this.effect).draw(this.mat,state,this.host?.node,this.slot,detail,yaw,pitch);
+ }
  showcase(time:number,i:number,pressed=0){
+  if(this.voltage){
+   const dt=this.previous<0?0:Math.min(.05,Math.max(0,time-this.previous));
+   this.previous=time;
+   if(pressed>0)this.hold=Math.min(1,this.hold+dt);
+   else if(this.hold){this.fire(this.hold);this.hold=0}
+   this.drawThunder(dt,this.hold,true);
+   return;
+  }
   if(this.params.x>=9&&this.params.x<=12){
    // Show the front of each reward until the player turns the marble.
    this.flow.set(0,0,this.yaw,this.pitch);
@@ -138,9 +180,12 @@ export class Glass {
   this.mat.setProperty('flow',this.flow);
   this.animate(24*Math.sin(this.flow.x*.44));
  }
- roll(dt:number,x:number,y:number,spin:number,flash:number,skill:number){
-  stir(this.flow,dt,x,y,spin,flash);
-  this.mat.setProperty('flow',this.flow);
+ roll(dt:number,x:number,y:number,spin:number,flash:number,skill:number,charge=0){
+  if(this.voltage&&!skill)this.drawThunder(dt,charge,false);
+  else{
+   stir(this.flow,dt,x,y,spin,flash);
+   this.mat.setProperty('flow',this.flow);
+  }
   if(this.modeled){
    if(this.skillOn!==(skill>0)){this.skillOn=skill>0;this.display()}
    this.params.z=flash;this.params.w=skill;

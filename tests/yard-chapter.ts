@@ -24,8 +24,8 @@ for(let run=0;run<60;run++){
   p.finish('blue',roll);
   if(n===20){
    check(p.completed&&p.phase==='clear'&&!p.resumable&&p.lives===2&&p.offers.length===0&&!p.choose(0),'direct clear');
-   check(p.reward==='盛夏西瓜'&&p.equip('melon')&&p.drops===20&&p.owned.length===5,'prize');
-   p.finish('blue',roll);check(p.wins===20&&p.owned.length===5,'idempotent');
+   check(p.reward==='盛夏西瓜'&&p.equip('melon')&&p.drops===20&&p.owned.length===6&&p.canEquip('thunder'),'prize');
+   p.finish('blue',roll);check(p.wins===20&&p.owned.length===6&&p.canEquip('thunder'),'idempotent');
    break;
   }
   const cards=p.offers.slice();

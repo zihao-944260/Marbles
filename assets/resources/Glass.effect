@@ -6,6 +6,9 @@ CCEffect %{
       properties: &glass
         mainTexture: { value: white }
         inclusions: { value: white }
+        arcMap: { value: black }
+        arcTile: { value: [0, 0, 1, 0] }
+        voltage: { value: [0, 0, 0, -1] }
         rails: { value: [0, 0, 0, 0] }
         field: { value: [0, 0, 0, 0] }
         tablePose: { value: [0, 0, 1, 0] }
@@ -75,6 +78,21 @@ CCEffect %{
         - blend: true
           blendSrc: src_alpha
           blendDst: one
+  # Draw the emissive channels once, before the main and case cameras.
+  - passes:
+    - vert: channel-vs:vert
+      frag: channel-fs:frag
+      rasterizerState: { cullMode: none }
+      depthStencilState: { depthTest: false, depthWrite: false }
+      blendState:
+        targets:
+        - blend: true
+          blendEq: max
+          blendAlphaEq: max
+          blendSrc: one
+          blendDst: one
+          blendSrcAlpha: one
+          blendDstAlpha: one
 }%
 CCProgram sphere-vs %{
   precision highp float;
@@ -127,7 +145,7 @@ CCProgram glass-fs %{
   uniform sampler2D mainTexture;
   uniform sampler2D inclusions;
   // params: design, team, flash, skill. flow: phase, energy, lateral and forward momentum.
-  uniform Glass { vec4 params; vec4 flow; vec4 rails; vec4 field; vec4 tablePose; vec4 nearby; };
+  uniform Glass { vec4 params; vec4 flow; vec4 rails; vec4 field; vec4 tablePose; vec4 nearby; vec4 arcTile; vec4 voltage; };
 
   mat2 turn(float a){
     float c=cos(a),s=sin(a);
@@ -147,6 +165,352 @@ CCProgram glass-fs %{
   float star(vec2 q){
     q=abs(q);
     return exp(-8.*length(q))+.95*exp(-16.*min(q.x,q.y)-3.2*max(q.x,q.y));
+  }
+
+  uniform sampler2D arcMap;
+  float glint(float x,float width){return 1./(1.+x*x/(width*width));}
+  vec4 arcLight(vec2 uv){
+    return texture(arcMap,arcTile.xy+clamp(uv,vec2(.004),vec2(.996))*arcTile.z);
+  }
+  vec3 thunderCore(vec3 base,vec3 o,vec3 d,vec2 screenXY,bool detail){
+    o.xy=turn(.655)*o.xy;d.xy=turn(.655)*d.xy;
+    float power=flow.y,phase=voltage.x,pulse=voltage.y,clock=voltage.z,age=voltage.w;
+    float wave=clamp(age/.57,0.,1.);
+    vec4 nearLeaf=vec4(0.),farLeaf=vec4(0.),behind=vec4(0.),rear=vec4(0.);
+    float first=4.,second=4.,third=4.,fourth=4.;
+    for(int j=0;j<4;j++){
+      float angle=float(j)*1.5707963+.035;
+      vec3 a=o,b=d;
+      a.xz=turn(angle)*a.xz;b.xz=turn(angle)*b.xz;
+      float k=2.0,c=-.91,m=.23;
+      float A=b.x*(k*b.y+c*b.x);
+      float B=(k*a.y+2.*c*a.x+m)*b.x+k*a.x*b.y-b.z;
+      float C=a.x*(k*a.y+c*a.x+m)-a.z;
+      float det=B*B-4.*A*C;
+      if(det<0.)continue;
+      float q=-.5*(B+(B<0.?-1.:1.)*sqrt(det));
+      vec2 roots=vec2(abs(q)<.000001?0.:C/q,abs(A)<.000001?0.:q/A);
+      for(int i=0;i<2;i++){
+        float t=i==0?roots.x:roots.y;
+        if(t<=0.||t>=2.)continue;
+        vec3 p=a+t*b;
+        float h=p.y/.785;
+        if(abs(h)>=1.)continue;
+        float bias=(j==1||j==2)?-1.:1.;
+        float tip=1.-h*h;
+        float w=(j==0?.279:j==1?.207:j==2?.29:.185)*tip;
+        w*=1.+bias*.67*h+.075*sin(9.*h+angle);
+        float s=p.x/w;
+        if(s<-.02||s>1.65)continue;
+        vec3 normal=normalize(vec3(k*p.y+2.*c*p.x+m,k*p.x,-1.));
+        float f=abs(dot(normal,b));
+        float u=s+.062*sin(6.*h+angle+3.*s)+.019*sin(13.*h+6.*s);
+        bool ice=j==0||j==3;
+        vec3 mid=ice?vec3(.008,.132,.87):vec3(.281,.008,.88);
+        vec3 hot=ice?vec3(.01,.76,1.):vec3(.736,.035,1.);
+        vec3 rim=ice?vec3(.40,1.,.91):vec3(1.,.37,.79);
+        vec3 white=vec3(.83,.945,1.);
+        float deep=.5+.5*sin(u*14.+sin(4.*h+angle)*2.3);
+        float silk=noise2(vec2(97.*u+angle,6.*h));
+        float fold=.18*sin(4.8*h+angle)+.061*sin(11.*h+angle);
+        float pool=smoothstep(.12,1.07,s+fold);
+        float line=.75+.122*sin(4.*h+angle);
+        float f1=u-line,f2=u-.41-.13*sin(4.6*h+angle+.76);
+        float st=.5+.5*sin(160.*u+4.*sin(25.*u+3.*h)+7.*h);
+        vec3 tint=mix(vec3(.018,.006,.106),mid,.045+.68*pool+.25*deep);
+        tint=mix(tint,hot,.61*smoothstep(.55,.99,s));
+        tint*=.48+.28*f+.19*st+.16*sin(39.*u+5.*h)+.16*silk;
+        // A dark band against each refractive edge keeps the leaves distinct at small sizes.
+        tint*=1.-.55*glint(f1+.062,.028)-.32*glint(f2-.033,.016);
+        tint+=hot*(.86*glint(f1,.03)+.46*glint(f1+.13,.018)+.4*glint(f2,.014)+.35*glint(s-.95,.024));
+        tint+=rim*(.61*glint(f1+.018,.009)+.37*glint(f1+.164,.006)+.41*glint(s-.964,.013));
+        float glancing=glint(f-.71,.076)*smoothstep(.15,.88,s);
+        tint+=white*(.64*glint(s-.978,.008)+.44*glint(f1+.029,.006)+.4*glancing);
+        float fleck=pow(noise2(vec2(61.*u,113.*h)),10.)*smoothstep(.12,.39,s);
+        tint+=mix(white,rim,.45)*fleck*(.21+.8*silk);
+        // Fused dichroic edges. Use folded lines at different depths and offset
+        // the far edge with incidence so the coloured caustic walks across the bevel.
+        float groove=.54+.143*sin(4.75*h+angle+.64)+.029*cos(10.*h+angle);
+        float shift=(.014+.049*(1.-f))*bias;
+        float band=u-groove;
+        float endcap=smoothstep(.01,.28,tip);
+        float foldTop=.5+.5*sin(h*7.3+angle+.6);
+        float tubeWidth=(.082+.046*foldTop)*(.45+.55*endcap);
+        float x=band/tubeWidth;
+        float cut=1.-smoothstep(.91,1.06,abs(x));
+        float depth=sqrt(max(0.,1.-x*x));
+        vec3 indigo=ice?vec3(.016,.126,.78):vec3(.23,.006,.67);
+        vec3 prism=ice?vec3(.21,1.,.88):vec3(1.,.25,.78);
+        vec3 edge1=mix(prism,vec3(.89,.89,1.),.5+.5*sin(h*8.1-angle));
+        vec3 inside=mix(indigo*.23,hot*.83,smoothstep(-.8,1.,x));
+        inside+=hot*(.21*depth+.17*st+.18*silk);
+        inside+=prism*.56*glint(x+.75,.14)+edge1*glint(x-.62+shift,.125);
+        inside+=white*.85*glint(x+.67,.048);
+        tint*=1.-.82*glint(band-.102,.053);
+        tint=mix(tint,inside,cut*.89);
+        // A second, finer lamella passes underneath the bright ridge.
+        float crossBand=u-.71+.162*sin(5.*h+angle-.48)-.054*sin(h*8.);
+        float under=smoothstep(.04,.17,abs(band));
+        tint*=1.-.61*under*glint(crossBand+.034,.031);
+        tint+=under*(.76*edge1*glint(crossBand,.017)+.41*prism*glint(crossBand+shift,.009));
+        float well=glint(u-.28-.095*sin(7.*h+angle),.105);
+        tint*=1.-.51*well;
+        tint+=hot*.19*glint(u-.22-.14*sin(5.*h+angle),.037);
+        // Specular sections race down the bevel without moving the pigment.
+        float run=clock*.23+phase*.14+.18*angle;
+        float along=mix(.67*h*bias,-.68*abs(h),power);
+        float rise=fract(along-run+.055*u)-.5;
+        float tracer=glint(rise,.041);
+        tint+=edge1*(.76+.47*power)*tracer*(glint(x-.63,.98)+glint(f1+.13,.022)+.42*glint(s-.93,.054));
+        tint+=white*.72*glint(rise,.015)*glint(x-.56,.22);
+        // A slender, broken inner reflection, separated from its blue/violet rim.
+        float split=u-.245-.09*sin(h*4.6+angle);
+        float grain=.38+.56*sin(h*11.+angle*2.1+u);
+        tint+=hot*(glint(split,.026)*.35+glint(split-.057,.014)*.24);
+        tint+=prism*glint(split-.028,.009)*smoothstep(-.19,.32,grain)*.58;
+        tint+=mix(prism,white,.61)*glint(f1-.039,.012)*glint(h-.126*bias,.28)*.66;
+        tint*=vec3(.891,.90,.992);
+        // Small pockets of prismatic foil appear in clusters between the folds.
+        vec2 uvGrain=vec2(u*18.,h*43.);
+        vec2 cell=floor(uvGrain);
+        float sparkle=hash(cell+vec2(angle,5.13));
+        if(detail&&sparkle>.795&&s>.32){
+          vec2 foil=turn(13.*sparkle)*(fract(uvGrain)-.5);
+          float facet=abs(foil.x)*2.+abs(foil.y);
+          tint+=mix(prism,white,.68)*(.21+.72*pow(.5+.5*sin(31.*sparkle+clock*1.9+6.*f),4.))
+             *(1.-smoothstep(.155,.31,facet))*smoothstep(.02,.3,tip);
+        }
+        {
+          // Curved interference film on the glass. Separate the face, inner
+          // bevel and thin silver edge so each of them picks up the window at
+          // a different incidence as the marble rolls.
+          float v1=.62+.135*sin(5.1*h+angle+.59)+.036*cos(9.6*h-angle);
+          float v2=.32+.113*sin(6.2*h-angle-.55);
+          float facetWidth=(.099+.055*sin(8.1*h+angle))*(.7+.3*endcap);
+          float lane=(u-v1)/facetWidth;
+          float border=1.-smoothstep(.87,1.07,abs(lane));
+          float theta=4.9*h+angle+2.82*f+.27*lane;
+          float blaze=glint(cos(theta),.245);
+          vec3 jewelTone=ice?vec3(.008,.12,.89):vec3(.25,.016,.88);
+          vec3 foil=ice?vec3(.035,1.,.788):vec3(1.,.19,.63);
+          vec3 sheen=ice?vec3(.73,1.,.96):vec3(1.,.69,.91);
+          float roll=smoothstep(-.76,.83,lane+.26*sin(theta));
+          float pearl=pow(.5+.5*sin(12.*lane+theta*1.9),3.);
+          vec3 coating=mix(jewelTone*.32,foil,.1+.61*roll)+.165*st*hot;
+          coating+=sheen*(glint(lane+.68,.072)*.89+glint(lane-.62,.21)*(.27+.55*blaze));
+          coating+=hot*(.22*pearl+.47*glint(lane+.27,.38));
+          coating+=mix(foil,white,.6)*glint(lane+.33-.34*sin(theta),.077)*(.15+blaze);
+          float track=glint(u-v2,.054);
+          float reflection=glint(u-v2+.056,.009);
+          float crossfade=glint((u-v1)-.019,.156);
+          tint*=.71+.087*st;
+          tint*=1.-.46*glint(u-v1+facetWidth,.041);
+          tint=mix(tint,coating,border*.92);
+          tint+=hot*track*.46*(1.-crossfade)+sheen*reflection*(.47+.37*blaze);
+          // A plume of trapped mineral dust, dense at the fold, sparse in clear glass.
+          vec2 g=vec2(33.*u+2.7*sin(h*14.),82.*h);
+          float bits=hash(floor(g)+vec2(17.,angle));
+          vec2 sub=vec2(hash(floor(g)+angle),hash(floor(g)-5.33));
+          float grit=length((fract(g)-.22-.56*sub)*vec2(1.72,1.));
+          float fire=.5+.5*sin(13.*bits+clock*1.6+f*9.);
+          tint+=mix(hot,sheen,bits)*smoothstep(.75,.99,bits)*(1.-smoothstep(.08,.42,grit))*
+                (.22+.78*fire)*smoothstep(.11,.3,tip);
+          float front=glint(rise,.057)*glint(lane-.5,.52);
+          tint+=sheen*(.54*power+.46)*front;
+          tint+=mix(white,foil,.51)*glint(s-.958,.017)*(.54+.48*blaze);
+          tint+=foil*.21*glint(u-.818-.108*cos(6.*h+angle),.065);
+          // A thin contrasting line on the back face bends with the angle of view.
+          float seam=s-.89-.036*cos(theta+3.*h)+.023*(1.-f);
+          tint*=1.-.54*glint(seam+.019,.021);
+          tint+=mix(sheen,ice?vec3(.63,1.,.75):vec3(1.,.64,.37),.56)*glint(seam,.009)*(.59+.48*blaze);
+        }
+        if(s<=1.){
+          // A scalloped strip of dichroic glass. Opposing facets reflect different
+          // parts of the window, independently of the combed filaments underneath.
+          float orient=h*bias;
+          float gleam=.5+.5*cos(5.4*h+angle+3.3*f);
+          float strand=.433+.136*sin(4.95*h+angle-.4)+.041*sin(10.4*h+angle);
+          float span=.132+.057*cos(4.*h-angle);
+          float a1=(s-strand)/span;
+          float a2=s-.754-.083*cos(6.4*h+angle-.5);
+          float twist=.5+.5*cos(7.7*h+angle+f*3.);
+          vec3 gem=ice?vec3(.006,.102,.635):vec3(.246,.021,.59);
+          vec3 poolLight=ice?vec3(.025,.885,.99):vec3(.92,.115,.83);
+          vec3 rimLight=ice?vec3(.37,1.,.819):vec3(1.,.39,.72);
+          vec3 silver=ice?vec3(.895,1.,.978):vec3(1.,.861,.955);
+          vec3 aurora=mix(ice?vec3(.03,.46,.99):vec3(.46,.08,1.),rimLight,gleam);
+          float bevel=smoothstep(-.85,.96,a1);
+          float rail=.3+.55*gleam+.2*power;
+          vec3 body=mix(gem*.19,poolLight*.91,bevel);
+          body*=.51+.36*twist+.18*st;
+          float spanLight=glint(a1+.52-.35*cos(5.*h+angle+f*2.),.16);
+          body+=aurora*.64*spanLight;
+          body+=silver*(.76*glint(a1+.88,.047)+.84*glint(a1-.55,.065))*rail;
+          body+=rimLight*.58*glint(a1-.8,.19);
+          body+=gem*(.18+.2*silk);
+          float seam=1.-smoothstep(.92,1.,abs(a1));
+          // A little negative space makes the independent sheets legible at 80 px.
+          float slit=s-.222-.062*sin(6.2*h+angle);
+          tint=mix(tint*.79,gem*.2,.55*glint(slit,.075));
+          tint*=1.-.64*glint(a1+1.14,.194);
+          tint=mix(tint,body,.89*seam);
+          tint+=poolLight*.37*glint(slit+.069,.018);
+          float window=glint(a2,.028)*(.32+.59*gleam);
+          tint+=aurora*window+.55*silver*glint(a2+.022,.006);
+          // Interleaved hairlines, a thin warm reflection appears at grazing angles.
+          float flute=s-.865+.038*sin(5.9*h+angle+.32);
+          float key=smoothstep(.23,.62,tip)*(.31+.69*gleam);
+          float top=glint(flute,.009)+.49*glint(flute+.034,.0043);
+          tint*=1.-.63*glint(flute+.014,.016);
+          vec3 foil=mix(vec3(1.,.56,.21),vec3(1.,.943,.76),twist);
+          tint+=foil*top*key*1.19;
+          // Light travels along the bevel towards the collision point.
+          float dist=abs(h)-(.94-.91*power);
+          float streak=glint(dist,.094)*power+glint(rise,.039)*.66;
+          tint+=streak*silver*(glint(a1-.55,.47)+.5*glint(a2+.024,.016));
+          float wavelet=.5+.5*cos(11.9*h+angle*2.+clock*1.06);
+          tint+=silver*.82*glint(a1+.74,.052)*wavelet;
+          // Tiny triangular inclusions appear and disappear as the leaf rotates.
+          vec2 coord=vec2(10.*s+1.5*sin(h*8.+angle),38.*h+2.1*s);
+          vec2 cell5=floor(coord);
+          float inclusion=hash(cell5+angle+22.);
+          if(detail&&inclusion>.61){
+            vec2 uv=turn(14.*inclusion)*(fract(coord)-.5);
+            float edge=max(abs(uv.x)*.93+.48*uv.y,-uv.y);
+            float tri=1.-smoothstep(.098,.157,edge);
+            float bounce=.5+.5*sin(97.*inclusion+clock*2.7+6.*f);
+            vec3 chip=mix(rimLight,silver,step(0.,uv.x));
+            tint+=chip*tri*(.09+.91*pow(bounce,5.))*endcap;
+          }
+          tint+=gem*.22*glint(s-.17,.13);
+        }
+        float alpha=(.994-.085*s)*(1.-smoothstep(.971,1.,s));
+        if(s>1.){
+          float sep=.113+.086*sin(6.5*h+angle+.46);
+          float side=s-1.-sep;
+          float w2=.027+.015*sin(5.*h+angle);
+          {
+            side+=.063*sin(6.7*h+angle)*endcap;
+            w2*=1.12+.44*sin(9.*h+angle);
+          }
+          float rib=1.-smoothstep(.68,1.,abs(side)/w2);
+          float wire=glint(side-.077-.021*cos(6.*h),.009);
+          alpha=clamp(.93*rib+.77*wire,0.,1.)*smoothstep(-.22,.36,bias*h+.33)*endcap*smoothstep(1.,1.034,s);
+          tint=hot*.62+edge1*(.18+.8*glint(side-.013,.008))+.23*white*wire;
+          {
+            tint*=.77+.26*glint(side,.017);
+            tint+=rim*.46*glint(side+.021,.009);
+            alpha*=.74+.22*glint(h-.15*bias,.45);
+          }
+        }
+        if(t>fourth||alpha<=.001)continue;
+        vec4 l=vec4(tint,alpha);
+        if(t<third){
+          rear=behind;fourth=third;
+          if(t<second){
+            behind=farLeaf;third=second;
+            if(t<first){farLeaf=nearLeaf;second=first;nearLeaf=l;first=t;}
+            else{farLeaf=l;second=t;}
+          }else{behind=l;third=t;}
+        }else{rear=l;fourth=t;}
+      }
+    }
+    base=mix(mix(base,rear.rgb,rear.a),behind.rgb,behind.a);
+    vec3 glass=mix(mix(base,farLeaf.rgb,farLeaf.a),nearLeaf.rgb,nearLeaf.a);
+    // The lightning graph is generated in object space and projected through
+    // the lens before compositing, so the window reflection stays on top.
+    vec4 arcs=arcLight(.5+.5*screenXY);
+    vec3 v=normalize(d);
+    vec3 foot=o-v*dot(o,v);
+    float radius=length(screenXY);
+    vec2 plane=turn(.655)*screenXY;
+    vec3 hue=mix(vec3(.6,.09,1.),vec3(.02,.67,1.),smoothstep(-.18,.18,plane.x));
+    float shadow=1.-smoothstep(.02,.25,abs(foot.x));
+    glass*=1.-.19*shadow;
+    {
+      // Preserve the hue of the glass under the electrical halo. Only the hairline
+      // conductor and momentary points of contact approach pure white.
+      vec3 glow=arcs.rgb*vec3(.94,1.,1.19);
+      vec3 ink=mix(vec3(.56,.045,1.),vec3(.01,.52,1.),smoothstep(-.22,.22,arcs.g-arcs.r));
+      vec3 tinted=glass+glow*(.85-.096*power)*(1.-min(glass,vec3(.94))*.69);
+      tinted+=ink*(.145)*glint(abs(foot.x)-.13,.055)*nearLeaf.a;
+      float whiteLine=smoothstep(.144,.93,arcs.a);
+      glass=mix(tinted,vec3(.99,.989,1.),whiteLine);
+      float spark=age<0.?0.:glint(age-.084,.045)+.72*glint(age-(.419),.041);
+      float charge=(pow(power,5.)*.37+.63*spark)*(.49);
+      vec2 lens=turn(-.19)*screenXY;
+      float flash=glint(lens.y,.0048)*glint(lens.x,.207)+glint(lens.x,.004)*glint(lens.y,.102);
+      glass+=charge*(vec3(.91,.91,1.)*flash+vec3(.21,.23,.66)*glint(length(lens),.075));
+    }
+    float surge=age<0.?0.:glint(age-.29,.067);
+    float rim=glint(radius-.947,.019)+.52*glint(radius-.885,.039);
+    glass+=hue*rim*(.08+.21*power+.68*pulse+.24*surge);
+    if(age>=0.&&age<.76){
+      float rFront=1.-pow(1.-wave,2.);
+      float a=atan(plane.y,plane.x+.00001);
+      float offset=.007*sin(11.*a+7.*wave)+.006*sin(28.*a+4.);
+      float shock=radius-rFront+offset;
+      float gaps=smoothstep(-.65,.78,sin(a*4.+wave*2.)+.32*cos(a*13.));
+      glass+=(hue*glint(shock,.046)+vec3(.68,.87,1.)*glint(shock,.009)*gaps)*(.98-.93*wave)*pulse;
+      glass+=hue*glint(shock+.069,.011)*gaps*.48*pulse;
+    }
+    {
+      // Shallow secondary reflection and split-spectrum rim. The glass remains
+      // clear between the two paths. The main arc stays much brighter than its echo.
+      vec2 st=screenXY*.5+.5;
+      vec2 off=vec2(.0031,-.0036)*(1.+radius);
+      vec3 secondArc=arcLight(st+off).rgb;
+      vec3 tintEdge=mix(vec3(.54,.075,1.),vec3(.015,.7,1.),smoothstep(-.11,.11,plane.x));
+      float facing=glint(radius-.934,.016)+.45*glint(radius-.902,.009);
+      float reaction=age<0.?0.:glint(age-.112,.057)+.74*glint(age-.419,.063);
+      float powerLight=pow(power,3.)*.42+.73*reaction;
+      glass+=secondArc*tintEdge*(.115+.115*powerLight);
+      float ang=atan(plane.y,plane.x+.0001);
+      float travelling=pow(.5+.5*sin(3.*ang-1.8*phase+clock),5.);
+      glass+=tintEdge*facing*(.073+.36*travelling)*(.58+power+reaction);
+      vec2 p0=turn(.178)*screenXY;
+      float collision=age<0.?0.:glint(age-.081,.045);
+      float flashCore=glint(length(p0),.053);
+      vec2 p1=turn(.95)*p0;
+      float splitStar=glint(p1.x,.005)*glint(p1.y,.084)+glint(p1.y,.004)*glint(p1.x,.13);
+      float flare=glint(p0.y,.0038)*glint(p0.x,.328);
+      glass+=vec3(.84,.93,1.)*(flare+flashCore+.64*splitStar)*(.36*powerLight+.64*collision);
+      // A faint chromatic wave follows the high energy front into the rim.
+      if(age>=0. && age<.69){
+        float sweep=clamp((age-.073)/.375,0.,1.);
+        float ring=radius-.925*(1.-pow(1.-sweep,2.));
+        float mask=smoothstep(.06,.26,sweep)*(1.-smoothstep(.55,.99,sweep));
+        glass+=mask*(tintEdge*glint(ring,.035)*.49+vec3(.56,.86,1.)*glint(ring+.011,.004)*.43);
+      }
+    }
+    // Points in the glass volume. Test against the refracted ray, including the hidden side.
+    for(int i=0;i<21;i++){
+      if(!detail&&i>=6)break;
+      float n=float(i);
+      float rnd=hash(vec2(n,4.52)),angle=n*2.399963+.34;
+      float z=hash(vec2(n,.74))-.5;
+      float h=.57*(rnd*2.-1.);
+      float expansion=age<0.?0.:.124*wave*exp(-2.7*age);
+      vec3 spot=vec3((.28+.19*abs(z)+expansion-.118*power)*cos(angle),h,.29*sin(angle));
+      spot.xz=turn(.27*h+.08*sin(clock*.72+n))*spot.xz;
+      float t=dot(spot-o,d);
+      vec3 rel=o+t*d-spot;
+      float r=length(rel);
+      if(r>.072)continue;
+      float visible=(t>first?.24:1.);
+      float sparkle=pow(.5+.5*sin(2.3*clock+angle*2.71),4.);
+      float size=.0028+.0034*rnd+.003*power;
+      float core=glint(r,size);
+      float glow=glint(r,.017)*.23;
+      vec3 tone=spot.x<0.?vec3(.85,.38,1.):vec3(.13,.86,1.);
+      float flare=star(rel.xy*27.)*sparkle*(1.-smoothstep(0.,.073,r));
+      glass+=(tone*(glow+.75*core)+vec3(.9,.94,1.)*(.71*core+.49*flare))*visible*(.26+.62*sparkle+power*.27+pulse*.59)* (1.-smoothstep(.049,.072,r));
+    }
+    {
+      float band=glint(radius-.92,.022)+.6*glint(radius-.866,.013);
+      glass+=hue*band*(.14+.3*power)*smoothstep(.08,.66,abs(plane.x));
+    }
+    return glass;
   }
 
   // Keep the nearest two translucent vanes in the case. A match only
@@ -664,7 +1028,7 @@ CCProgram glass-fs %{
     vec3 right=normalize(cross(vec3(0.,1.,0.),eye));
     mat3 basis=mat3(right,cross(eye,right),eye);
     vec3 ray=basis*transmitted;
-    bool reward=id>8.5&&id<12.5;
+    bool reward=id>8.5&&id<14.5;
     bool splitGlass=params.w>5.5;
     bool onField=(reward||splitGlass)&&!detail;
     vec3 table=vec3(0.,.8,.6);
@@ -757,7 +1121,8 @@ CCProgram glass-fs %{
       }
       col+=vec3(.62,.39,.07)*exp(-12.*abs(r-.74))*max(.0,p.x-p.y);
     }
-    if(abs(id-12.)<.5)col=cycloneCore(col,local,inner,detail);
+    if(id>13.5)col=thunderCore(col*vec3(.77,.81,1.09),local,inner,n.xy,detail);
+    else if(abs(id-12.)<.5)col=cycloneCore(col,local,inner,detail);
     else if(abs(id-3.)<.5)col=catCore(col,local,inner,detail);
     vec3 refl=basis*reflect(incoming,n);
     vec2 pos=detail?vec2(0.):v_center.xy/vec2(1700.,1150.);
@@ -929,7 +1294,7 @@ CCProgram glass-fs %{
     if(params.w>5.5)return vec4(crystal(n,core,0.),alpha);
     if(params.w>1.5&&params.w<2.5)return vec4(bearing(n,core),alpha);
     float id=params.x;
-    bool clearShell=(id>8.5&&id<12.5) || id<1.5 || abs(id-3.5)<1. || abs(id-6.5)<1.;
+    bool clearShell=(id>8.5&&id<14.5) || id<1.5 || abs(id-3.5)<1. || abs(id-6.5)<1.;
     if(params.w<.5 && clearShell){
       return vec4(crystal(n,core,id),alpha);
     }
@@ -1195,5 +1560,61 @@ CCProgram core-fs %{
       if(part>3.5)col=vec3(1.,.86,.32);
     }
     return vec4(col*light*(1.+.25*flow.y),opacity);
+  }
+}%
+
+// Segment vertices carry the endpoints in tangent and the width and energy at
+// each end in color. Keeping them constant over each quad also works on GLES2.
+CCProgram channel-vs %{
+  precision highp float;
+  in vec3 a_position;
+  in vec3 a_normal;
+  in vec4 a_tangent;
+  in vec4 a_color;
+  in vec2 a_texCoord;
+  out vec2 point;
+  out vec4 pathAB;
+  out vec4 weight;
+  out vec3 paint;
+  vec4 vert(){
+    point=a_texCoord;
+    pathAB=a_tangent;
+    weight=a_color;
+    paint=a_normal;
+    return vec4(a_position.xy,0.,1.);
+  }
+}%
+CCProgram channel-fs %{
+  precision highp float;
+  in vec2 point;
+  in vec4 pathAB;
+  in vec4 weight;
+  in vec3 paint;
+  float peak(float t){return 1./(1.+t*t);}
+  vec4 frag(){
+    if(max(abs(point.x),abs(point.y))>1.)discard;
+    vec2 line=pathAB.zw-pathAB.xy;
+    vec2 q=point-pathAB.xy;
+    float t=clamp(dot(line,q)/max(dot(line,line),1e-10),0.,1.);
+    vec2 off=q-line*t;
+    float r=length(off);
+    float w=mix(weight.x,weight.y,t);
+    float intensity=mix(weight.z,weight.w,t);
+    float color=fract(paint.x);
+    float style=floor(paint.x);
+    vec3 lavender=vec3(.44,.026,1.),blue=vec3(.012,.404,1.);
+    vec3 hue=mix(lavender,blue,color);
+    float atten=1.-smoothstep(.65,1.,r/paint.z);
+    float aa=paint.y;
+    float effective=sqrt(w*w+.48*aa*aa);
+    float shape=peak(r/effective)*min(1.,1.26*w/effective);
+    vec3 spectrum=hue*(.48*peak(r/(w*4.6))+.215*peak(r/(w*11.)));
+    spectrum+=mix(vec3(.84,.315,1.),vec3(.13,.92,1.),color)*.46*peak(r/(1.94*w));
+    if(style>.5){
+      vec2 z=mat2(.968,.25,-.25,.968)*off/w;
+      shape+=.79*peak(z.x*1.6)*peak(z.y*.105)+.72*peak(z.y*2.)*peak(z.x*.056);
+      spectrum+=hue*.47*peak(length(z)*.28);
+    }
+    return vec4(spectrum,shape)*intensity*atten;
   }
 }%

@@ -5,17 +5,27 @@ const data:Record<string,string>={};
 const storage={getItem:(key:string)=>data[key],setItem:(key:string,value:string)=>{data[key]=value}};
 const collection='marbles.collection.v1',adventure='marbles.adventure.v1';
 const removed=['glass','green','milk','rainbow','night','lava','dragon'];
-check(marbles.length===5&&marbles[4].id==='melon'&&marbles[3].id==='storm'&&marbles[2].id==='orange'&&marbles[0].id==='cat'&&marbles[1].id==='cyclone','stable collection slots');
-check(boxSlots.length===8&&boxSlots.slice(5).every(m=>m===null),'three empty slots retained');
+check(marbles.length===6&&marbles[5].id==='thunder'&&marbles[4].id==='melon'&&marbles[3].id==='storm'&&marbles[2].id==='orange'&&marbles[0].id==='cat'&&marbles[1].id==='cyclone','stable collection slots');
+check(boxSlots.length===8&&boxSlots.slice(6).every(m=>m===null),'two empty slots retained');
 const preview=new Progression(storage);
-check(preview.availableCount===1&&preview.equipped==='cat'&&!preview.equip('cyclone'),'first launch locked');
+check(preview.availableCount===2&&preview.canEquip('thunder')&&preview.equipped==='cat'&&!preview.equip('cyclone'),'first launch locked');
+{
+ const existing=JSON.stringify({best:12,equipped:'orange',owned:['cat','cyclone','orange']});
+ data[collection]=existing;
+ const before=new Progression(storage);
+ check(before.equipped==='orange'&&before.unlocked===10&&before.canEquip('thunder')&&data[collection]===existing,'no automatic re-equip or save rewrite');
+ check(before.equip('thunder'),'free thunder');
+ const after=new Progression(storage);
+ check(after.equipped==='thunder'&&after.availableCount===4&&after.best===12&&!after.canEquip('storm')&&after.unlocked===10,'thunder persists without granting adventure progress');
+ delete data[adventure];
+}
 for(const id of removed){
  data[collection]=JSON.stringify({best:17,owned:removed,equipped:id});
  const migrated=new Progression(storage);
- check(migrated.equipped==='cat'&&migrated.owned.join(',')==='cat'&&!migrated.equip(id),'retired design: '+id);
+ check(migrated.equipped==='cat'&&migrated.owned.join(',')==='cat,thunder'&&!migrated.equip(id),'retired design: '+id);
  migrated.save();
  const saved=JSON.parse(data[collection]);
- check(saved.best===17&&saved.equipped==='cat'&&saved.owned.join(',')==='cat','save retains record and only cat eye');
+ check(saved.best===17&&saved.equipped==='cat'&&saved.owned.join(',')==='cat,thunder','save retains record and both starters');
 }
 let p=new Progression(storage);
 p.start();
@@ -42,7 +52,7 @@ for(let i=1;i<=5;i++){
  if(i!==5)p.resume();
 }
 check(p.resumable&&p.phase==='battle'&&p.stage===6&&p.lives===3&&p.drops===15&&p.record===5&&p.farthest===6&&p.best===17,'chapter result');
-check(p.availableCount===2&&p.equip('cyclone')&&new Progression(storage).equipped==='cyclone','permanent reward');
+check(p.availableCount===3&&p.equip('cyclone')&&new Progression(storage).equipped==='cyclone','permanent reward');
 const checkpoint=JSON.parse(data[adventure]).checkpoint;
 check(checkpoint.lives===3&&upgrades.slice(legend).some(u=>checkpoint.levels[u.id]===1),'legend checkpoint');
 p.start();
@@ -53,9 +63,9 @@ for(let i=2;i>=0;i--){
 check(p.phase==='ended'&&p.best===17&&p.farthest===6,'failure preserves records');
 p.resume();check(p.power===1&&p.aim===480&&p.saves===0&&p.canEquip('cyclone')&&p.lives===3,'fresh run');
 for(let i=0;i<5;i++){p.finish('blue');check(p.choose(p.offers[0]),'reclear')}
-check(!p.reward&&p.owned.length===2&&p.lives===3,'no double reward, capped lives');
+check(!p.reward&&p.owned.length===3&&p.lives===3,'no double reward, capped lives');
 data[collection]=JSON.stringify({best:-4,owned:['fake','cat','cat'],equipped:'fake'});data[adventure]='{invalid';
-const sanitized=new Progression(storage);check(sanitized.best===0&&sanitized.owned.join(',')==='cat'&&!sanitized.resumable,'save validation');
+const sanitized=new Progression(storage);check(sanitized.best===0&&sanitized.owned.join(',')==='cat,thunder'&&!sanitized.resumable,'save validation');
 const bad=new Progression({getItem:()=>null,setItem:()=>{throw Error('full')}});bad.start();bad.finish('blue');check(bad.saveFailed&&bad.wins===1,'storage errors do not abort progression');
 const match=new Match(0,{fire:2,steel:1});match.rage.fill(60);
 check(match.available(0,Skill.Fire)&&match.needed(0,Skill.Steel)===20,'independent skill discounts');
