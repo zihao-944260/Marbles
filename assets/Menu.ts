@@ -8,7 +8,7 @@ import {characters} from './Characters';
 import {Match,rageCost,rageFull,Skill,names,Loadout} from './Match';
 import {Progression,boxSlots,upgrades,rare,legend,chapter,chapters,chapterIndex,seniorSlot} from './Progression';
 import {homeHit,homePose,homeBall,homeOffset,homeEntrance} from './HomeArt';
-import {skillColors,skillIcon,utilityX,utilityTile,statsTile,skillY} from './ComicControls';
+import {skillColors,skillIcon,skillX,utilityX,utilityTile,statsTile,skillY} from './ComicControls';
 import {modelSkins} from './GlassModels';
 import {R,Venue,venues} from './Dynamics';
 const venueNames=['放学后的教室','小卖部门口','雨后的操场','奶奶家的院子'];
@@ -21,10 +21,11 @@ import {Sound} from './Sound';
 const ink=new Color(16,12,25),cream=new Color(255,251,220),gold=new Color(255,211,54);
 const cyan=new Color(91,226,255),blue=new Color(18,104,239),ruby=new Color(232,31,62);
 const center=836,mid=470.5;
-const turnDuration=.48;
+const turnDuration=.34;
 const classmateName=(i:number)=>i?chapter[i-1].rival:'蓝发带';
 const bookTabs=['教室','小卖部','操场','院子'];
 const bookSpot=(i:number)=>({x:266+i%3*212,y:390+Math.floor(i/3)*274});
+const tips=['','高速击发，适合远射','加重球身，强力击退','穿过己方球和障碍','出界后返回击发点','连锁击退附近两球','首次碰撞后随机分裂'];
 const statsX=403;
 const offerX=(i:number,count:number)=>center+(i-(count-1)/2)*468;
 const previewOffset=34,caseRadius=90;
@@ -53,9 +54,11 @@ export class Menu {
  private loadingHint='';
  private async openCollection(){
   const id=this.requestId;
-  this.loadingHint='正在打开弹珠铁盒…';
   try{
-   await this.cores.prepare();
+   if(!this.cores.inclusions){
+    this.loadingHint='正在打开弹珠铁盒…';this.draw();
+    await this.cores.prepare();
+   }
    if(id!==this.requestId)return;
    this.loadingHint='';this.modal='collection';
   }catch(error){
@@ -176,7 +179,7 @@ export class Menu {
  private sheet=new SpriteFrame();
  private displayRoot:Node;
  private caseCamera:Camera;
- destroy(){this.comic?.destroy();this.opening?.destroy();this.ending?.destroy();this.photoRequest++;this.photoInk.destroy();this.photoFrames.forEach(f=>f.destroy());this.transition.destroy();this.requestId++;this.previews.forEach(p=>p.glass.destroy());this.skillSamples.forEach(p=>p.glass.destroy());this.displayRoot?.destroy();this.sheet.destroy()}
+ destroy(){this.comic?.destroy();this.opening?.destroy();this.ending?.destroy();this.photoRequest++;this.photoJobs.clear();this.photoInk.destroy();this.photoFrames.forEach(f=>f.destroy());this.transition.destroy();this.requestId++;this.previews.forEach(p=>p.glass.destroy());this.skillSamples.forEach(p=>p.glass.destroy());this.displayRoot?.destroy();this.sheet.destroy()}
  private count=0;
  private finger=-1;
  private turnPreview:{i:number,x:number,y:number,dragged:boolean}|null=null;
@@ -258,6 +261,21 @@ export class Menu {
   }
   this.poly(p,c);
  }
+ private heldTime=0;
+ private inspecting=false;
+ get holdingSkill(){return this.finger!==-1&&(this.down==='slot0'||this.down==='slot1')}
+ private skillTip(){
+  const i=this.down==='slot0'?0:1,m=this.currentMatch(),id=m.loadout[i];
+  const cost=m.boosts.final&&m.lastBlue?0:rageCost(id,m.boosts);
+  const x=1430,y=622,tip=skillX[i];
+  this.poly([tip-28,y+57,tip,y+94,tip+24,y+57],ink);
+  this.box(x,y,441,147,16,ink);
+  this.box(x,y,431,137,12,skillColors[id]);
+  this.box(x,y,422,128,9,ink);
+  this.text(names[id],x-105,y-29,36,skillColors[id],0,2,ink,true);
+  this.text(m.skillsLocked?'巡视禁用':cost?cost+' 怒气':'不限怒气',x+103,y-29,30,gold);
+  this.text(tips[id],x,y+26,32,cream);
+ }
  private cancelTarget(){
   const hot=this.overCancel,x=cancelX,y=cancelY;
   const shape=[-111,46,-91,-39,106,-56,90,-4,112,-11,79,42,-62,55];
@@ -298,6 +316,7 @@ export class Menu {
   else if(this.home)this.cover();
   else if(!this.currentMatch().result){
    if(this.drag!=='idle')this.cancelTarget();
+   if(this.inspecting&&this.inside)this.skillTip();
    utilityX.forEach((x,i)=>{
     const key=i?'gear':'reset';
     this.transform(key,x,skillY,()=>{
@@ -428,7 +447,6 @@ export class Menu {
   this.text('点选右侧技能位，再点卡片替换',830,discounted?119:140,32,navy,0,0,ink,true);
   if(discounted)this.text('金色怒气值：快速对战 → 本次冒险',830,159,25,navy);
   this.menuExit('stay','取消',1449,137);
-  const tips=['','高速击发，适合远射','加重球身，强力击退','穿过己方球和障碍','出界后返回击发点','连锁击退附近两球','首次碰撞后随机分裂'];
   const fills=[ink,new Color(199,34,28),new Color(53,79,121),new Color(97,41,177),
    new Color(6,130,107),new Color(26,73,183),new Color(204,82,10)];
   names.forEach((name,id)=>{
@@ -573,31 +591,50 @@ export class Menu {
   }
   if(page!==this.requestedPage)this.openClass(page,page*seniorSlot+1,true);
  }
+ // Warm only the portrait sheets. Background completion never selects or marks a page read.
+ private photoJobs=new Map<number,Promise<void>>();
+ private preparePhotos(page:number){
+  const pending=this.photoJobs.get(page);
+  if(pending)return pending;
+  const job=this.getFaces(page).then(sheet=>{
+   if(!this.photoJobs.has(page))return; // Menu destroyed during download.
+   for(const id of this.pageSlots(page)){
+    if((page&&!id)||this.photoFrames.has(id))continue;
+    const frame=new SpriteFrame(),size=sheet.width/4;
+    const row=page?(id-1)%seniorSlot:id;
+    frame.texture=sheet;frame.packable=false;
+    frame.rect=new Rect(1,2*row*size+1,size-2,size-2);
+    this.photoFrames.set(id,frame);
+   }
+  });
+  this.photoJobs.set(page,job);
+  job.catch(()=>this.photoJobs.delete(page)); // Retry on a later tap.
+  return job;
+ }
  private async openClass(page:number,slot:number,switching=false){
   this.queuedPage=null;
   this.requestedPage=page;
   if(!switching){this.page=page;this.inspected=slot;this.photoError=false}
   let failed=false;
   const request=++this.photoRequest;
-  this.draw();
-  try{
-   const [first,faces]=await Promise.all([this.getFaces(0),this.getFaces(page)]);
-   if(this.photoRequest!==request)return;
-   for(const id of this.pageSlots(page)){
-    if(this.photoFrames.has(id))continue;
-    const frame=new SpriteFrame(),sheet=id?faces:first,size=sheet.width/4;
-    const row=id&&page?(id-1)%seniorSlot:id;
-    frame.texture=sheet;frame.packable=false;
-    frame.rect=new Rect(1,2*row*size+1,size-2,size-2);
-    this.photoFrames.set(id,frame);
+  if(!this.pageSlots(page).every(id=>this.photoFrames.has(id))){
+   this.draw();
+   try{
+    await Promise.all(page?[this.preparePhotos(0),this.preparePhotos(page)]:[this.preparePhotos(0)]);
+   }catch(error){
+    if(this.photoRequest!==request)return;
+    failed=true;console.warn('Portrait load failed',error);
    }
-  }catch(error){
    if(this.photoRequest!==request)return;
-   failed=true;console.warn('Portrait load failed',error);
   }
   // Don't interrupt a sheet already in the air. Only the last tap is queued.
   if(this.turn)this.queuedPage={page,slot,error:failed};
   else this.showClass(page,slot,failed);
+  if(!failed){
+   for(let i=1;i<bookTabs.length;i++){
+    if(i!==page&&!this.photoJobs.has(i))this.preparePhotos(i).catch(()=>{});
+   }
+  }
  }
  private photo(index:number,id:number,x:number,y:number,size:number){
   const frame=this.photoFrames.get(id);
@@ -717,34 +754,39 @@ export class Menu {
    this.text(label,1192,750,36,unlocked&&!chosen&&!this.photoError?ink:cream,0,3,ink,true);
   });
  }
- // Draw the actual game models above the tray in an isolated depth buffer.
- private preview(i:number,x:number,y:number){
+ // Reuse the same nodes on first open and subsequent visits. No hidden animation.
+ private nextPreview=0;
+ private preparePreview(i:number){
+  if(this.previews[i])return;
   const id=boxSlots[i].id,modeled=modelSkins.includes(id);
-  if(!this.previews[i]){
-   const node=new Node('Glass · '+id);
-   let glass:Glass;
-   if(modeled){
-    const layer=1<<9;
-    if(!this.displayRoot){
-     this.displayRoot=new Node('Collection models');this.displayRoot.parent=this.canvas.node.scene;
-     const camera=new Node('Showcase camera');camera.parent=this.displayRoot;camera.setPosition(0,0,5000);
-     const cam=this.caseCamera=camera.addComponent(Camera);
-     cam.projection=Camera.ProjectionType.ORTHO;cam.near=1;cam.far=6000;
-     cam.priority=1073741900;cam.visibility=layer;cam.clearFlags=Camera.ClearFlag.DEPTH_ONLY;
-    }
-    node.parent=this.displayRoot;node.layer=layer;
-    const renderer=node.addComponent(MeshRenderer);renderer.mesh=this.sphere;
-    glass=new Glass(this.glassEffect,this.room,false,renderer,this.cores);
-   }else{
-    node.parent=this.canvas.node;node.layer=Layers.Enum.UI_2D;
-    const sprite=node.addComponent(Sprite);
-    sprite.sizeMode=Sprite.SizeMode.CUSTOM;sprite.spriteFrame=this.sheet;
-    node.getComponent(UITransform).setContentSize(2*caseRadius,2*caseRadius);
-    glass=new Glass(this.glassEffect,this.room,true,undefined,this.cores);sprite.customMaterial=glass.mat;
+  const node=new Node('Glass · '+id);
+  node.active=this.modal==='collection';
+  let glass:Glass;
+  if(modeled){
+   const layer=1<<9;
+   if(!this.displayRoot){
+    this.displayRoot=new Node('Collection models');this.displayRoot.active=node.active;this.displayRoot.parent=this.canvas.node.scene;
+    const camera=new Node('Showcase camera');camera.parent=this.displayRoot;camera.setPosition(0,0,5000);
+    const cam=this.caseCamera=camera.addComponent(Camera);
+    cam.projection=Camera.ProjectionType.ORTHO;cam.near=1;cam.far=6000;
+    cam.priority=1073741900;cam.visibility=layer;cam.clearFlags=Camera.ClearFlag.DEPTH_ONLY;
    }
-   glass.setDesign(id);
-   this.previews[i]={node,glass};
+   node.parent=this.displayRoot;node.layer=layer;
+   const renderer=node.addComponent(MeshRenderer);renderer.mesh=this.sphere;
+   glass=new Glass(this.glassEffect,this.room,false,renderer,this.cores);
+  }else{
+   node.parent=this.canvas.node;node.layer=Layers.Enum.UI_2D;
+   const sprite=node.addComponent(Sprite);
+   sprite.sizeMode=Sprite.SizeMode.CUSTOM;sprite.spriteFrame=this.sheet;
+   node.getComponent(UITransform).setContentSize(2*caseRadius,2*caseRadius);
+   glass=new Glass(this.glassEffect,this.room,true,undefined,this.cores);sprite.customMaterial=glass.mat;
   }
+  glass.setDesign(id);
+  this.previews[i]={node,glass};
+ }
+ private preview(i:number,x:number,y:number){
+  this.preparePreview(i);
+  const modeled=modelSkins.includes(boxSlots[i].id);
   if(modeled)this.caseCamera.orthoHeight=this.height*.5;
   const n=this.previews[i].node,k=this.scale*(modeled?caseRadius/R:1);
   n.setPosition(this.tx(x)-center,mid-this.ty(y));
@@ -1344,10 +1386,6 @@ export class Menu {
    if(this.draft[other]===id)this.draft[other]=this.draft[this.activeSlot];
    this.draft[this.activeSlot]=id;this.activeSlot=other;return;
   }
-  if(key.startsWith('page')){
-   const page=Number(key.slice(4));
-   this.switchClass(page);return;
-  }
   if(key.startsWith('classmate')){this.inspected=Number(key.slice(9));return}
   if(key.startsWith('marble')){const m=boxSlots[Number(key.slice(6))];if(m)this.progress.equip(m.id);return}
   if(key.startsWith('upgrade')){
@@ -1453,6 +1491,11 @@ export class Menu {
   });
   if(this.modal==='collection')this.previews.forEach((p,i)=>p.glass.showcase(this.homeTime,i,
    this.turnPreview?.i===i?1:this.depth('marble'+i)));
+  // Spread material and mesh creation across idle cover frames.
+  if(this.onCover&&!this.down&&this.cores.inclusions&&this.nextPreview<boxSlots.length){
+   const i=this.nextPreview++;
+   if(boxSlots[i])this.preparePreview(i);
+  }
   const entering=this.onCover&&this.homeTime<homeEntrance;
   if((this.home&&!this.settings)||samples)this.homeTime+=dt;
   if(this.onCover)homeEffects(this.coverMarks,this.homeTime,this.width,this.height,this.depth('start'),this.flickTime);
@@ -1463,6 +1506,10 @@ export class Menu {
   }
   const old=this.travel;
   if(this.released<0){
+   if(this.holdingSkill&&this.inside&&!this.inspecting){
+    this.heldTime+=dt;
+    if(this.heldTime>=.4){this.inspecting=true;this.dirty=true}
+   }
    const target=this.inside?1:0;
    this.travel=target+(old-target)*Math.exp(-dt/.026);
    if(Math.abs(target-this.travel)<.005)this.travel=target;
@@ -1499,6 +1546,7 @@ export class Menu {
    if((skin==='glass'||skin==='cat'||rewardDesign(skin)||modelSkins.includes(skin))&&Math.hypot(x-slot(i).x,y-slot(i).y+previewOffset)<caseRadius+9)
     this.turnPreview={i,x,y,dragged:false};
   }
+  this.heldTime=0;this.inspecting=false;
   this.down=key;this.inside=true;this.finger=id;this.travel=.52;this.dirty=true;
   return true;
  }
@@ -1514,7 +1562,11 @@ export class Menu {
    }
    return true;
   }
-  if(this.down){this.inside=this.hit(x,y)===this.down;return true}
+  if(this.down){
+   const inside=this.hit(x,y)===this.down;
+   if(this.inside!==inside){this.heldTime=0;this.dirty=true}
+   this.inside=inside;return true;
+  }
   if(this.slider<0)return false;
   const n=Math.min(100,Math.max(0,Math.round((x-648)/3.5)));
   if(n!==this.sound.levels[this.slider]){
@@ -1541,7 +1593,15 @@ export class Menu {
   }
   const key=this.down;
   if(!key)return false;
+  if(this.inspecting){this.inspecting=false;this.dirty=true;point=undefined}
   if(point&&this.hit(point.x,point.y)===key){
+   // Open warmed content on release without waiting for a button rebound.
+   if(key==='collection'||key.startsWith('page')){
+    this.down=null;this.travel=0;this.dirty=true;
+    if(key==='collection')this.activate(key);
+    else this.switchClass(Number(key.slice(4)));
+    return true;
+   }
    this.travel=1;
    // Keep navigation on screen for the rebound. Skills remain immediately usable.
    if(key==='slot0'||key==='slot1'||key==='music'||key==='effects')this.activate(key);

@@ -1,3 +1,4 @@
+import {liftOff,touchdown,recallDuration} from './Recall';
 import {Color,Graphics} from 'cc';
 import {Body,R} from './Dynamics';
 import {Skill} from './Match';
@@ -94,20 +95,81 @@ function scatter(g:Graphics,flash:Flash,seconds:number,project:Project){
  }
 }
 
+const splitInk=new Color(89,32,14,200),honey=new Color(255,166,22,205);
+const splitGlow=new Color(255,142,12,80);
+type Wake={points:Spot[],at:number};
+
+// Taper both sides of a ribbon along sampled positions, even on a windy table.
+function splitWake(g:Graphics,points:Spot[],head:Spot,fade:number){
+ const end=points[Math.min(9,points.length-1)];
+ const speed=Math.min(1,Math.hypot(end.x-head.x,end.y-head.y)/(head.r*5));
+ if(speed<.16||fade<=0)return;
+ const width=fade*speed*head.r;
+ const strip=(offset:number,thickness:number,color:Color)=>{
+  g.fillColor=color;
+  for(let side=1;side>=-1;side-=2){
+   for(let j=0;j<points.length;j++){
+    const i=side>0?j:points.length-j-1;
+    const a=points[i],b=points[Math.min(i+1,points.length-1)],c=i?points[i-1]:head;
+    const dx=b.x-c.x,dy=b.y-c.y,d=Math.max(.01,Math.hypot(dx,dy));
+    const k=1-i/(points.length-1),s=width*k*(offset+side*thickness)/d;
+    const x=a.x-dy*s,y=a.y+dx*s;
+    if(!j&&side===1)g.moveTo(x,y);else g.lineTo(x,y);
+   }
+  }
+  g.close();g.fill();
+ };
+ strip(0,.84,splitGlow);strip(0,.46,honey);strip(0,.18,hot);
+ for(let i=3;i<points.length;i+=4){
+  const a=points[i],b=points[i-1],angle=Math.atan2(a.y-b.y,a.x-b.x);
+  const r=width*(1-i/points.length),s=i===7?-1:1;
+  const x=a.x-s*Math.sin(angle)*r,y=a.y+s*Math.cos(angle)*r;
+  jewel(g,x,y,angle,r*.88,r*.25,gold);
+  star(g,x,y,Math.min(9,r*.5),white);
+ }
+}
+
+// The initial fracture is larger than a shard hit. Keep the centre clear after the flash.
+function fracture(g:Graphics,p:Spot,age:number,small:boolean){
+ const f=age/(small?.2:.32);
+ if(f<0||f>=1)return;
+ const k=1-f,r=p.r*(.55+(1-k*k)*1.85);
+ if(f<.48){
+  const s=p.r*(1-f/.48);
+  dot(g,p.x,p.y,s*1.65,splitGlow);
+  star(g,p.x,p.y,s*1.64,gold);star(g,p.x,p.y,s*1.19,white);
+ }
+ const count=small?5:8;
+ for(let i=0;i<count;i++){
+  const a=i*tau/count+.28,c=Math.cos(a),s=Math.sin(a);
+  const d=r*(1+.16*(i%3)),x=p.x+d*c,y=p.y+d*s;
+  const l=p.r*k*(i%2?.43:.84);
+  jewel(g,x,y,a,l,l*.24,splitInk);
+  jewel(g,x,y,a,l*.89,l*.17,i%2?gold:hot);
+  if(i%2===0){
+   arc(g,p,r*.83,a+.29,.46,7*k,amber);
+   arc(g,p,r*.83,a+.29,.46,3*k,white);
+  }
+ }
+}
+
 // Sample on simulation ticks so a fast shot still leaves a curved trail at 30 fps.
 // All coordinates are projected into the same centred HUD plane as the aim guide.
 export class SkillArt{
  constructor(private project:Project,private emit:Emit){}
  private traces:Trace[]=[];
  private flashes:Flash[]=[];
- private recall:{from:Spot,to:Spot,at:number}=null;
+ private recall:{from:Spot,to:Point,at:number,path:(age:number)=>Spot}=null;
+ private fork:{p:Spot,at:number}=null;
+ private wakes:Wake[]=[];
  private ticks=0;
- reset(){this.traces=[];this.flashes=[];this.recall=null;this.ticks=0}
+ reset(){this.fork=null;this.wakes=[];this.traces=[];this.flashes=[];this.recall=null;this.ticks=0}
  begin(b:Body){
   this.reset();
   this.traces.push({body:b,small:false,points:[this.project(b)]});
  }
- addShards(shards:Body[]){
+ addShards(shards:Body[],t:number){
+  this.fork={p:this.project(shards[0]),at:t};
   for(const body of shards)this.traces.push({body,small:true,points:[this.project(body,.6*R)]});
  }
  sample(shards:Body[],t:number){
@@ -115,9 +177,13 @@ export class SkillArt{
   for(let i=this.traces.length-1;i>=0;i--){
    const {body,small,points}=this.traces[i];
    if(body.fall||small&&!shards.includes(body)){
-    if(small&&!body.fall&&(body.vx||body.vy)){
+    if(small){
      const p=this.project(body,.6*R),old=points[0];
-     this.hit(p,t,Skill.Split,true,Math.atan2(p.y-old.y,p.x-old.x),Math.min(1,Math.hypot(body.vx,body.vy)/1350),{x:body.x,y:body.y});
+     points.unshift(p);
+     this.wakes.push({points,at:t});
+     if(!body.fall&&(body.vx||body.vy)){
+      this.hit(p,t,Skill.Split,true,Math.atan2(p.y-old.y,p.x-old.x),Math.min(1,Math.hypot(body.vx,body.vy)/1350),{x:body.x,y:body.y});
+     }
     }
     this.traces.splice(i,1);continue;
    }
@@ -130,8 +196,8 @@ export class SkillArt{
   if(this.flashes.length>=6)this.flashes.shift();
   this.flashes.push({p,at:t,skill,small,angle,strength,contact});
  }
- returnTo(from:Spot,b:Body,t:number){
-  this.traces=[];this.recall={from,to:this.project(b),at:t};
+ returnTo(from:Spot,to:Point,t:number,path:(age:number)=>Spot){
+  this.traces=[];this.recall={from,to,at:t,path};
  }
  private tail(g:Graphics,trace:Trace,id:Skill,t:number){
   const {points,small}=trace;
@@ -309,10 +375,28 @@ export class SkillArt{
   }
   if(id===Skill.Steel||id===Skill.Split){
    const steel=id===Skill.Steel;
+   if(!steel&&p&&!flying){
+    // Three facets follow the amber core without obscuring the aim pointer.
+    for(let i=0;i<3;i++){
+     const a=i*tau/3+t*2.8,r=p.r*.84;
+     star(g,p.x+r*Math.cos(a),p.y+r*Math.sin(a),6+q*4,hot);
+    }
+   }
    if(flying){
     for(const {body,small,points} of this.traces){
      const head=small?this.project(body,.6*R):p;
      if(!head||points.length<3)continue;
+     if(small){
+      const space=p?Math.hypot(p.x-head.x,p.y-head.y):Infinity;
+      const open=Math.min(1,Math.max(0,(space-(p?.r||0))/head.r));
+      if(open>0){
+       splitWake(g,points,head,open);
+       const angle=Math.atan2(head.y-points[1].y,head.x-points[1].x);
+       arc(g,head,head.r+2,angle+1.36,2.72,5*open,amber);
+       arc(g,head,head.r+2,angle+1.22,2.44,2.6*open,hot);
+       star(g,head.x-head.r*.48,head.y+head.r*.52,8*open,white);
+      }
+     }
      // Short exposure streak, aligned with motion and fading as speed drops.
      const back=points[Math.min(steel?3:4,points.length-1)];
      const dx=back.x-head.x,dy=back.y-head.y,len=Math.hypot(dx,dy);
@@ -365,31 +449,43 @@ export class SkillArt{
  }
  // Keep the return and contact effects alive after the shot settles.
  finish(g:Graphics,t:number){
+  if(this.fork){
+   const age=t-this.fork.at;
+   if(age>=.32)this.fork=null;
+   else fracture(g,this.fork.p,age,false);
+  }
+  for(let i=this.wakes.length-1;i>=0;i--){
+   const {points,at}=this.wakes[i],fade=1-(t-at)/.14;
+   if(fade<=0)this.wakes.splice(i,1);
+   else if(points.length>2)splitWake(g,points,points[0],fade);
+  }
   if(this.recall){
-   const {from:a,to:b,at}=this.recall,f=(t-at)/.5;
-   if(f>=1)this.recall=null;
+   const {from,at,path}=this.recall,age=t-at,to=this.project(this.recall.to);
+   if(age>=recallDuration)this.recall=null;
    else{
-    const k=1-f,u=f*1.85,dx=b.x-a.x,dy=b.y-a.y;
-    const bend=Math.min(.32,116/Math.max(1,Math.hypot(dx,dy)));
-    if(f<.32)portal(g,a,t,1-f/.32);
-    portal(g,b,t,Math.max(.01,k*(1+1.3*Math.sin(f*Math.PI))));
-    // Curve perpendicular to the exit vector even on a straight vertical shot.
-    for(const w of [16,6,2]){
-     g.lineWidth=w*k;g.strokeColor=w===16?wash[Skill.Substitute]:w===6?jade:white;
-     for(let i=0;i<=20;i++){
-      const h=i/20,z=4*h*(1-h)*bend;
-      const x=a.x+dx*h-dy*z,y=a.y+dy*h+dx*z;
-      if(i)g.lineTo(x,y);else g.moveTo(x,y);
+    if(age<.23)portal(g,from,t,1.35*(1-age/.23));
+    const landed=Math.max(0,(age-touchdown)/(recallDuration-touchdown));
+    portal(g,to,t,(1-landed)*(1.1+1.8*landed));
+    // Draw only the wake, never a line through the still-visible marble.
+    const head=path(age);
+    let last:Spot=null;
+    for(let i=1;i<=13;i++){
+     const behind=age-i*.014;
+     if(behind<liftOff)break;
+     const p=path(behind),k=(1-i/14)*(1-landed);
+     if(Math.hypot(p.x-head.x,p.y-head.y)<head.r*.95)continue;
+     if(last){
+      for(const width of [24,9,3]){
+       g.lineWidth=width*k;g.strokeColor=width===24?wash[Skill.Substitute]:width===9?jade:white;
+       g.moveTo(last.x,last.y);g.lineTo(p.x,p.y);g.stroke();
+      }
      }
-     g.stroke();
+     if(i%3===0)star(g,p.x,p.y+(i%2?1:-1)*17*k,13*k,mint);
+     last=p;
     }
-    for(let i=0;i<8;i++){
-     const h=u-i*.072;
-     if(h<0||h>1)continue;
-     const z=4*h*(1-h)*bend,x=a.x+dx*h-dy*z,y=a.y+dy*h+dx*z,s=(9-i)*k;
-     dot(g,x,y,s*2,wash[Skill.Substitute]);
-     if(!i)star(g,x,y,s*3.6,white);
-     else star(g,x,y,s*1.6,mint);
+    if(landed>0)for(let i=0;i<9;i++){
+     const a=i*tau/9,r=to.r*(1+landed*1.45);
+     jewel(g,to.x+r*Math.cos(a),to.y+r*Math.sin(a),a,21*(1-landed),5*(1-landed),i%2?mint:white);
     }
    }
   }
@@ -399,6 +495,7 @@ export class SkillArt{
    if(id===Skill.Steel||id===Skill.Split){
     const hit=this.flashes[j];
     if(f<.24)this.emit(Light.Glint,p,hit.angle,0,.63*(1-f/.24)**2*hit.strength,id===Skill.Steel?1:0);
+    if(id===Skill.Split&&hit.small)fracture(g,p,t-at,true);
     scatter(g,hit,t-at,this.project);continue;
    }
    if(id===Skill.Fire||id===Skill.Thunder){

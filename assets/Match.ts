@@ -1,3 +1,4 @@
+import {touchdown} from './Recall';
 import {playerBonuses} from './Characters';
 import {sweatFactor} from './Incidents';
 import {Body,R,clearance,crosswind,advance,slide,movingProps,resolve,Prop,tick} from './Dynamics';
@@ -298,7 +299,7 @@ export class Match {
  private struck=false;
  private delayed:{b:Piece,x:number,y:number,time:number}|null=null;
  private curve:{b:Piece,time:number}|null=null;
- get pending(){return !!this.delayed}
+ get pending(){return !!this.delayed||!!this.airborne}
  get ultimate(){return this.special&&this.stage===20}
  windFor(b:Piece){return this.stage===13&&b.red?this.special&&this.charging?.isStriker(b)?0:this.wind*.4:this.wind}
  // Shared by the planner and the live table. Capture the target before it moves.
@@ -364,6 +365,27 @@ export class Match {
  }
  origin={x:0,y:0};
  recalled=false;
+ // Keep the returning marble alive for scoring, but off the collision table.
+ airborne:Piece=null;
+ private grounded:Piece[]=[];
+ private flightTicks=0;
+ startRecall(b:Piece,pieces:Piece[]){
+  if(this.recalled)return false;
+  this.restore(b,pieces,true);
+  if(!this.recalled)return false;
+  this.airborne=b;
+  this.grounded=pieces.filter(p=>p!==b);
+  this.flightTicks=Math.ceil(touchdown/tick);
+  return true;
+ }
+ onTable(pieces:Piece[]){return this.airborne?this.grounded:pieces}
+ stepRecall(pieces:Piece[]){
+  if(!this.airborne||--this.flightTicks>0)return;
+  // A moving marble or prop may have taken the original spot during flight.
+  this.restore(this.airborne,pieces,true);
+  this.airborne=null;
+  this.grounded=[];
+ }
  arcs:{from:Piece,to:Piece}[]=[];
  shards:Piece[]=[];
  // Find a clear resting spot if another marble or a prop occupies the return point.
@@ -641,11 +663,12 @@ export class Planner {
   return (yieldFrame?:()=>boolean)=>{
    while(steps<600){
     slide(layout);
+    sim?.stepRecall(trial);
     sim?.stepRed(striker);
-    for(const b of trial)if(!b.fall){
-     advance(b,tick,sim?sim.windFor(b):wind,layout,trial);
+    for(const b of trial)if(!b.fall&&b!==sim?.airborne){
+     advance(b,tick,sim?sim.windFor(b):wind,layout,sim?sim.onTable(trial):trial);
      if(sim&&b.fall){
-      if(b===striker&&shot.skill===Skill.Substitute&&!sim.recalled)sim.restore(b,trial,true);
+      if(b===striker&&shot.skill===Skill.Substitute&&!sim.recalled)sim.startRecall(b,trial);
       else if(sim.rescue(b.red,!trial.some(p=>p.red===b.red&&!p.fall))){
        saves+=b.red?-42:68;insetBall(b);
       }
@@ -653,7 +676,7 @@ export class Planner {
     }
     if(sim?.shards.length)sim.stepSplit(striker,trial);
     if(shot.skill===Skill.Split)incoming=Math.hypot(striker.vx,striker.vy);
-    resolve(trial,layout,heavy,contact,blueDefense,redDefense,steelMass,redMass,blueMass,ghost);
+    resolve(sim?sim.onTable(trial):trial,layout,heavy,contact,blueDefense,redDefense,steelMass,redMass,blueMass,ghost);
     if(ghost&&!ghost.fall&&!ghost.vx&&!ghost.vy)sim.restore(ghost,trial,false);
     steps++;
     if(!sim?.pending&&!sim?.shards.length&&!movingProps(layout)&&!trial.some(b=>!b.fall&&(b.vx||b.vy)))break;

@@ -207,3 +207,93 @@ export function animateAim(g:Graphics,a:AimArt,time:number,fullAge:number){
   }
  }
 }
+
+const wash=new Color(255,249,207,83);
+export function originRing(g:Graphics,x:number,y:number,r:number,back:boolean){
+ g.fillColor=wash;g.circle(x,y,r);g.fill();
+ arc(g,x,y,r,0,tau,6,ink);
+ arc(g,x,y,r,0,tau,3,back?red:paper);
+ if(back){
+  for(const sign of [-1,1])cut(g,x,y,.707,sign*.707,[-14,-3,14,-3,14,3,-14,3],1,paper);
+ }
+}
+
+const gloveShadow=new Color(161,196,236),gloveWhite=new Color(255,254,248);
+const clamp01=(v:number)=>Math.min(1,Math.max(0,v));
+function ease(t:number){const f=clamp01(t);return f*f*(3-2*f)}
+
+// Local origin at the fingertip. Bend the cuff away from the marble on release.
+function glove(g:Graphics,x:number,y:number,size:number,angle:number,side:number){
+ if(size<.02)return;
+ const u=Math.cos(angle)*size,v=Math.sin(angle)*size;
+ const X=(a:number,b:number)=>x+side*(a*u+b*v),Y=(a:number,b:number)=>y+a*v-b*u;
+ const start=(a:number,b:number)=>g.moveTo(X(a,b),Y(a,b));
+ const line=(a:number,b:number)=>g.lineTo(X(a,b),Y(a,b));
+ const bend=(a:number,b:number,c:number,d:number)=>g.quadraticCurveTo(X(a,b),Y(a,b),X(c,d),Y(c,d));
+ const paint=(color:Color,w=0)=>{
+  g.close();g.fillColor=color;g.fill();
+  if(w){g.strokeColor=ink;g.lineWidth=w*size;g.stroke()}
+ };
+ start(-11,52);line(-12,12);bend(-12,-3,0,-3);bend(12,-3,12,11);
+ line(13,30);bend(23,23,32,33);bend(43,29,50,41);bend(65,40,66,56);
+ bend(69,75,56,94);line(8,95);bend(-7,89,-17,74);
+ line(-32,54);bend(-39,43,-29,39);bend(-21,36,-11,52);
+ paint(gloveWhite,6);
+ start(-32,47);bend(-20,62,-10,63);bend(25,96,57,65);line(63,53);
+ bend(66,72,54,91);line(10,93);bend(-11,82,-32,47);paint(gloveShadow);
+ for(const [a,b] of [[13,30],[32,33],[50,41]]){
+  start(a-2,b);line(a+3,b);bend(a+4,b+10,a,b+17);paint(ink);
+ }
+ start(-13,51);bend(-2,53,1,68);bend(-5,59,-15,56);paint(ink);
+ start(2,88);line(60,88);bend(66,88,66,94);line(64,107);line(0,107);line(-2,94);bend(-2,88,2,88);paint(blue,6);
+ start(2,92);line(61,92);line(61,97);line(2,97);paint(ice);
+ start(34,83);line(20,97);line(30,97);line(25,111);line(45,93);line(35,93);line(42,83);paint(gold,3);
+}
+
+export function teachPull(g:Graphics,x:number,y:number,r:number,t:number,bottom:number,badgeX:number){
+ const phase=t%2.65,press=ease((phase-.21)/.17),pull=ease((phase-.6)/.96);
+ const lift=ease((phase-1.8)/.32),shot=clamp01((phase-1.8)/.47);
+ const radius=r+14+5*(1-press)*Math.cos(phase*11);
+ const distance=Math.min(142,Math.max(78,y-bottom-120));
+ const side=x>380?-1:1;
+ const step=phase<.6?0:phase<1.8?1:2;
+ // The three cues stay anchored while the finger travels down the screen.
+ const h=y+r+156;
+ cut(g,badgeX,h,1,0,[-128,-32,-108,30,126,34,108,-29],1,ink);
+ cut(g,badgeX,h,1,0,[-118,-25,-103,24,116,27,102,-23],1,step===2?gold:blue);
+ for(let i=0;i<3;i++){
+  const a=badgeX-32+i*32;
+  cut(g,a,h-31,1,0,[-16,-6,-10,5,16,5,10,-6],1,ink);
+  cut(g,a,h-31,1,0,[-12,-3,-9,2,12,2,9,-3],1,i<=step?gold:paper);
+ }
+ arc(g,x,y,radius,0,tau,11,ink);
+ arc(g,x,y,radius,0,tau,6,step===0?gold:paper);
+ if(pull>0&&shot===0){
+  arc(g,x,y,radius,Math.PI/2,tau*pull,7,gold);
+  const end=y-distance*pull;
+  for(let b=y-radius-15;b>end+8;b-=19){
+   arc(g,x,b,4,0,tau,6,ink);arc(g,x,b,3,0,tau,3,gold);
+  }
+ }
+ if(phase>.26&&phase<.58){
+  const pop=(phase-.26)/.32;
+  for(let i=0;i<5;i++){
+   const a=.3+i*.64,c=Math.cos(a),s=Math.sin(a);
+   cut(g,x+c*(radius+pop*20),y+s*(radius+pop*20),c,s,ray,Math.sin(pop*Math.PI)*.7,gold);
+  }
+ }
+ if(pull>0&&shot<1){
+  const fly=1-(1-shot)**2,scale=Math.min(1,pull*3)*(1-ease((shot-.55)/.45));
+  const a=y+radius+13+28*pull+fly*46;
+  cut(g,x,a,0,1,arrow,scale*1.12,ink);
+  cut(g,x,a,0,1,arrow,scale*.81,shot?gold:ice);
+  if(shot>0){
+   for(const sign of [-1,1])cut(g,x+sign*18,a-16,0,-1,ray,scale*.88,paper);
+   cut(g,x,y,1,0,spark,1.5*Math.sin(shot*Math.PI),paper);
+  }
+ }
+ const size=(.96-.13*press+.15*lift)*ease(phase/.16)*(1-ease((phase-2.04)/.34));
+ glove(g,x+side*(22*(1-press)+51*lift),y-29*(1-press)-distance*pull+42*lift,
+  size,.46-.18*pull+.25*lift,side);
+ return {h,word:step===0?'按住弹珠':step===1?'向后拉':'松手发射！'};
+}
