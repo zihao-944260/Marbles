@@ -100,7 +100,7 @@ function tileCaption(cut:Brush['cut'],accent:Color){
 
 export function skillTile(g:Graphics,label:Label,x:number,y:number,skill:Skill,selected:boolean,
  disabled:boolean,patrol:boolean,missing:number,press:number,t:number){
- const fire=skill===Skill.Fire,accent=fire?orange:ice;
+ const fire=skill===Skill.Fire,accent=skillColors[skill];
  const k=1-.12*press;
  y+=(selected?9+2*Math.sin(t*7):0)-6*press;
  const {cut,dot}=brush(g,x,y,k,k);
@@ -110,12 +110,37 @@ export function skillTile(g:Graphics,label:Label,x:number,y:number,skill:Skill,s
   cut(gold,-75,-31,-57,2,-80,37,-35,32,-44,88,-14,62,21,92,31,61,78,72,54,18,74,-2,44,-7,60,-59,0,-48);
  }
  tileFrame(cut,dot,fire?ruby:blue,selected);
- if(fire){
+ skillIcon(g,x,y,k,skill);
+ if(disabled)cut(dim,...frame);
+ tileCaption(cut,selected?gold:accent);
+ label.string=patrol?'禁用':names[skill];
+ label.color=patrol?new Color(255,114,100):missing||selected?gold:disabled?gray:paper;
+ label.node.setPosition(x-5,y-40*k);label.node.setScale(k,k,1);label.node.angle=3;
+}
+
+export const skillColors=[paper,orange,ice,new Color(201,145,255),mint,gold,new Color(255,154,73)];
+export function skillIcon(g:Graphics,x:number,y:number,k:number,skill:Skill){
+ const {cut,dot}=brush(g,x,y,k,k);
+ if(skill===Skill.Fire){
   cut(ink,-45,-15,-53,22,-35,11,-27,56,-15,37,16,66,10,31,41,45,29,21,44,13,27,-21);
   cut(orange,-40,-13,-48,14,-31,5,-25,44,-16,29,10,56,4,23,31,37,23,19,37,10,22,-19);
   cut(gold,-33,-13,-33,17,-22,9,-14,35,-5,22,16,34,9,9,28,16,17,-16);
   dot(ink,-5,1,24);dot(orange,-5,1,20);dot(gold,-8,6,14);dot(paper,-13,12,6);
   cut(ruby,-22,-3,-8,-10,12,5,7,-10,-5,-17);
+ }else if(skill===Skill.Ghost){
+  dot(ink,0,20,35);dot(paper,0,20,29);
+  cut(ink,-35,20,35,20,42,-23,17,-12,0,-24,-17,-12,-40,-21);
+  cut(paper,-29,20,29,20,34,-12,16,-5,0,-16,-16,-5,-33,-12);
+  for(const x of [-12,12])dot(ink,x,19,6);
+ }else if(skill===Skill.Substitute||skill===Skill.Split){
+  const split=skill===Skill.Split;
+  for(const x of split?[-31,31,0]:[-17,17]){
+   const y=split?(x?0:34):14+x*.55,r=split?20:29;
+   dot(ink,x,y,r+4);dot(x<0?paper:skillColors[skill],x,y,r);dot(ink,x-5,y+5,6);
+  }
+ }else if(skill===Skill.Thunder){
+  cut(ink,-12,58,39,58,15,26,42,26,-31,-28,-14,9,-39,9);
+  cut(gold,-8,52,28,52,3,20,24,20,-15,-10,-4,15,-28,15);
  }else{
   cut(ink,-54,-3,-36,4,-49,9,-32,13,-42,18,0,19,-12,-9);
   cut(ice,-51,9,-8,14,-8,6);
@@ -126,9 +151,4 @@ export function skillTile(g:Graphics,label:Label,x:number,y:number,skill:Skill,s
   cut(ice,-31,2,-29,-2,23,33,19,36);
   dot(paper,17,1,4);dot(ink,10,-6,3);
  }
- if(disabled)cut(dim,...frame);
- tileCaption(cut,selected?gold:accent);
- label.string=patrol?'禁用':missing?'差 '+missing:names[skill];
- label.color=patrol?new Color(255,114,100):missing||selected?gold:disabled?gray:paper;
- label.node.setPosition(x-5,y-40*k);label.node.setScale(k,k,1);label.node.angle=3;
 }

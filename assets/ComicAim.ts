@@ -1,3 +1,4 @@
+import {skillColors} from './ComicControls';
 import {Color,Graphics} from 'cc';
 import {Skill} from './Match';
 
@@ -38,6 +39,7 @@ function arc(g:Graphics,x:number,y:number,r:number,start:number,span:number,w:nu
  g.stroke();
 }
 function color(a:AimArt){
+ if(a.skill>=Skill.Ghost)return skillColors[a.skill];
  return a.skill===Skill.Fire?orange:a.skill===Skill.Steel||a.charge>=.98?ice:gold;
 }
 function target(g:Graphics,x:number,y:number,r:number){

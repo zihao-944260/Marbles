@@ -60,4 +60,74 @@ const bad=new Progression({getItem:()=>null,setItem:()=>{throw Error('full')}});
 const match=new Match(0,{fire:2,steel:1});match.rage.fill(60);
 check(match.available(0,Skill.Fire)&&match.needed(0,Skill.Steel)===20,'independent skill discounts');
 check(match.needed(1,Skill.Fire)===40&&match.needed(1,Skill.Steel)===40,'enemy costs unaffected');
+
+
+// Old pending rewards and live loadout changes keep unrelated cards untouched.
+const card=(id:string)=>upgrades.findIndex(u=>u.id===id);
+p.start();p.finish('blue');
+p.offers=['fire','again','steel'].map(card);p.save();
+data[collection]=JSON.stringify({...JSON.parse(data[collection]),loadout:[Skill.Ghost,Skill.Steel]});
+p=new Progression(storage);
+check(p.offers[0]!==card('fire')&&p.offers[1]===card('again')&&p.offers[2]===card('steel'),'repair saved fire card only');
+const kept=p.offers[0];
+p.equipSkills([Skill.Ghost,Skill.Thunder]);
+check(p.offers[0]===kept&&p.offers[1]===card('again')&&p.offers[2]!==card('steel'),'replace steel only');
+for(let a=1;a<=6;a++)for(let b=a+1;b<=6;b++)for(const takeRare of [true,false]){
+ p.start();p.equipSkills([a,b]);
+ for(let win=1;win<20;win++){
+  p.finish('blue',()=>0);
+  const cards=p.offers.slice();
+  check(cards.length===3&&new Set(cards).size===3,'three different cards');
+  for(const i of cards){
+   const id=upgrades[i].id;
+   if(id==='fire'||id==='blast')check(p.loadout.includes(Skill.Fire),'fire equipped');
+   if(id==='steel'||id==='anvil')check(p.loadout.includes(Skill.Steel),'steel equipped');
+  }
+  if(win===19&&a>2&&takeRare)check(cards.some(i=>i>=legend),'last distinct card fallback');
+  if(win===15&&a>2){
+   check(cards.filter(i=>i>=legend).length===2,'all remaining legendary cards');
+   check(cards.some(i=>takeRare?i<rare:i>=rare&&i<legend),'best available fallback');
+  }
+  p=new Progression(storage);p.resume();
+  check(p.offers.join()===cards.join(),'pending cards stable after reload');
+  check(p.choose(cards.find(i=>takeRare?i>=rare:i<rare)??cards[0]),'can continue');
+ }
+}
+p.start();p.equipSkills([Skill.Ghost,Skill.Thunder]);
+p.wins=17;
+p.levels={power:3,aim:3,friendly:2,again:1,revenge:1,bank:1,start:1,last:1,extra:1,double:1,revive:1,fuel:1};
+p.finish('blue');
+check(p.offers.length===3&&new Progression(storage).offers.join()===p.offers.join(),'stage 18 fallback persists');
+p.choose(p.offers.find(i=>i>=legend)!);p.finish('blue');
+p=new Progression(storage);p.resume();
+check(p.wins===19&&p.offers.length===2&&p.choose(p.offers[0])&&p.stage===20,'exhausted pool resumes');
+
+for(const [slot,blocked] of [[1,'extra'],[12,'again']] as const){
+ p.start();p.selectCharacter(0);p.finish('blue');
+ p.offers=[card('power'),card(blocked),card('aim')];
+ check(p.selectCharacter(slot)&&!p.offers.includes(card(blocked)),'replace duplicate passive '+blocked);
+ check(p.offers[0]===card('power')&&p.offers[2]===card('aim'),'keep unrelated choices');
+ p.offers[1]=card(blocked);p.save();
+ p=new Progression(storage);
+ check(!p.offers.includes(card(blocked))&&p.offers.length===3,'repair old passive reward');
+ for(const roll of [0,.999]){
+  p.start();
+  for(let win=1;win<20;win++){
+   p.finish('blue',()=>roll);
+   const cards=p.offers.slice();
+   check(!cards.includes(card(blocked))&&cards.length>=2,'valid passive pool '+win);
+   p=new Progression(storage);p.resume();
+   check(p.offers.join()===cards.join()&&p.choose(cards.find(i=>i>=rare)??cards[0]),'restore passive run '+win);
+  }
+ }
+}
+p.start();p.selectCharacter(0);
+for(const [id,expected] of Object.entries({power:'115% → 130%',aim:'730 → 980',defense:'12% → 24%',magnet:'1 颗 → 2 颗',friendly:'×2 → ×3',fire:'80 → 60',steel:'80 → 60'})){
+ p.levels[id]=1;
+ check(p.upgradePreview(card(id))===expected&&p.levels[id]===1,'preview '+id);
+}
+p.selectCharacter(2);
+check(p.upgradePreview(card('aim'))==='980 → 1230','include stackable aim passive');
+p.selectCharacter(9);
+check(p.upgradePreview(card('defense'))==='30% → 42%','include passive guard');
 console.log('Progression passed');

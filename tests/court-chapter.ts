@@ -51,7 +51,7 @@ for(let stage=11;stage<=15;stage++)for(let j=0;j<200;j++){
 }
 const ball=(red:number,x:number)=>({red,x,y:0,vx:0,vy:0,fall:0,rollX:0,rollY:0,spin:0});
 const game=(n:number)=>new Match(1,{},.015,n,()=>.4);
-check(game(11).redPower===1.15&&game(0).redPower===1,'soccer');
+check(game(11).redPower===1.35&&game(0).redPower===1,'soccer');
 const a=ball(1,0),b=ball(0,80),c=ball(0,180),d=ball(0,290);
 const rope=game(12);
 rope.use(Skill.Normal,a);rope.impact(b,a,1000);rope.impact(c,b,700);
@@ -59,14 +59,14 @@ b.fall=c.fall=1;rope.settle([a,b,c,d]);
 check(rope.side===1&&rope.repeated&&rope.lastDrops===2,'red combo');
 rope.use(Skill.Normal,a);rope.settle([a,d]);check(rope.side===0&&!rope.repeated,'pass turn');
 const wind=game(13);
-wind.round=60;check(wind.wind===-crosswind&&wind.redPower===1.2,'permanent wind');
+wind.round=60;check(wind.wind===-.65*crosswind&&wind.redPower===1.3,'permanent wind');
 wind.settle([a]);check(wind.wind===0,'stop wind');
 const heavy=game(14),block=ball(1,77),striker=ball(0,0);
 striker.vx=1000;collide(striker,block,null,()=>{},0,0,2.5,heavy.redMass);
-check(striker.vx<0&&block.vx>760&&block.vx<790,'mass affects both velocities');
+check(striker.vx<0&&block.vx>875&&block.vx<890,'mass affects both velocities');
 const boss=game(15),target=ball(0,172),splash=ball(0,280),ally=ball(1,340);
 const ai=new Planner([a,target],boss);while(!ai.evaluate()){}
-check(ai.best.skill===Skill.Fire&&boss.redPower===1.35&&boss.use(Skill.Fire,a),'boss opening');
+check(ai.best.skill===Skill.Fire&&boss.redPower===1.25&&boss.use(Skill.Fire,a),'boss opening');
 const pieces=[a,target,splash,ally];
 boss.blast(a,target,pieces);const v=splash.vx;boss.blast(a,target,pieces);
 check(v>0&&splash.vx===v&&!ally.vx&&!target.vx,'one shockwave, no friendly fire');

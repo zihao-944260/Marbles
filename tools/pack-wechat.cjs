@@ -25,8 +25,8 @@ function totalBytes(dir) {
   return total
 }
 
-// Only re-encode the panoramas. Character atlases use colour-key transparency.
-function packBackground(bundle, name) {
+// Only re-encode opaque backgrounds and cover art. Keep colour-key atlases untouched.
+function packBackground(bundle, name, quality = 6) {
   const source = path.join(root, 'assets', bundle, name + '.jpg')
   const { uuid } = JSON.parse(fs.readFileSync(source + '.meta', 'utf8'))
   const dir = bundle === 'resources' ? 'assets/resources' : 'subpackages/' + bundle
@@ -35,7 +35,7 @@ function packBackground(bundle, name) {
   // Always read the original and replace only the build copy, even on repeat runs.
   const encoded = execFileSync('ffmpeg', [
     '-nostdin', '-v', 'error', '-i', source, '-frames:v', '1',
-    '-c:v', 'mjpeg', '-q:v', '6', '-huffman', 'optimal', '-f', 'image2pipe', '-'
+    '-c:v', 'mjpeg', '-q:v', String(quality), '-huffman', 'optimal', '-f', 'image2pipe', '-'
   ], { maxBuffer: 16 * 1024 * 1024 })
   if (!encoded.length) throw new Error('背景压缩失败 ' + name)
   if (encoded.length >= originalSize) return
@@ -49,6 +49,9 @@ function packBackground(bundle, name) {
 }
 
 packBackground('resources', 'room')
+// Preserve the cover dimensions and 4:4:4 sampling for lettering and mesh UVs.
+packBackground('resources', 'home-art', 8)
+packBackground('resources', 'home-classroom', 8)
 packBackground('chapter2', 'shop')
 packBackground('chapter3', 'court')
 packBackground('chapter4', 'yard')

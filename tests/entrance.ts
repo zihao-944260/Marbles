@@ -1,13 +1,36 @@
-import {challenger,coverPop,letterStart,entranceDuration} from '../assets/Acting';
+import {challenger,coverPop} from '../assets/Acting';
 for(const extra of [0,185,450])for(const side of [0,1]){
  const x=(t:number)=>challenger(side,t,extra).x*(side?1:-1);
  if(x(0)<600+extra||x(.3)<=0||x(.45)>=0||Math.abs(x(.6))>.001)throw Error('slide');
 }
-for(let i=0;i<4;i++){
- const start=letterStart(i);
- if(coverPop(0)!==0||coverPop(.12)<=1||coverPop(.23)>=1||
-  coverPop(entranceDuration-start)!==1)throw Error('pop');
- if(i<3&&coverPop(start+.12-letterStart(i+1))!==0)throw Error('order');
+if(coverPop(0)!==0||coverPop(.12)<=1||coverPop(.23)>=1||coverPop(.32)!==1)throw Error('pop');
+import {homePose,homePieces,homeHit,homeBall,homeEntrance,homeOffset} from '../assets/HomeArt';
+for(const w of [1672,2050,2310]){
+ const dx=homeOffset(w);
+ let right=894+76+dx;
+ for(const key of ['book','collection','settings'] as const){
+  const piece=homePieces.find(p=>p.key===key)!;
+  const shift=homePose(key,homeEntrance,0,w).x-piece.x;
+  const xs=Array.from<number>(piece.path).filter((_,i)=>i%2===0);
+  const left=Math.min(...xs)+shift;
+  if(Math.abs(left-right-31)>3)throw Error('sticker spacing '+key);
+  right=Math.max(...xs)+shift;
+  if(homeHit(left,765,w)!==key||homeHit(right,765,w)!==key)throw Error('sticker edges '+key);
+ }
+ for(const {key} of homePieces){
+  const rest=homePose(key,homeEntrance,0,w);
+  const pressed=homePose(key,homeEntrance,1,w);
+  if(rest.scale!==1||pressed.scale>=1)throw Error('entrance and rebound '+key);
+  if(key==='logo')continue;
+  if(homeHit(rest.x,rest.y,w)!==key||homeHit(pressed.x,pressed.y,w)!==key)throw Error('touch '+key);
+ }
+ if(homeHit(1560+dx,390,w)!=='start'||homeHit(1560+dx,441,w)!=='quick'||
+    homeHit(1560+dx,420,w)||homeHit(836,545,w))throw Error('slanted edges');
+ for(const red of [false,true]){
+  const a=homeBall(red,1,w,941),b=homeBall(red,1.16,w,941,1),c=homeBall(red,2,w,941,1);
+  if(a.y+a.r!==a.floor||b.y>=a.y||b.floor!==a.floor||a.y!==c.y||a.angle!==c.angle)
+   throw Error('marble landing');
+ }
 }
 console.log('Cover choreography passed');
 import {flyIn,faceOffDuration} from '../assets/Acting';

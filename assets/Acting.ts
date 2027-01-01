@@ -180,8 +180,6 @@ export function coverPop(age:number){
  if(age<.32)return 1-.06*(1-(age-.23)/.09)**2;
  return 1;
 }
-export const letterStart=(index:number)=>.42+.14*index;
-export const entranceDuration=letterStart(3)+.32;
 
 // The lens first tracks across the far player, then eases toward a blue marble.
 // Angles in degrees. The final pose must match the fixed projection used by aiming.

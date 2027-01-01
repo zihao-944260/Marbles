@@ -37,4 +37,18 @@ m.impact(b,a,800);
 b.fall=1;b.fall=0;
 m.settle([a,b,c]);
 check(m.rage[1]===20&&!m.rage[0],'rescued ball and unrelated collision');
+// Perk labels report only the bonus that fits below the rage cap.
+const revenge=new Match(0,{revenge:1},.08,6,Math.random,4);
+revenge.rage[0]=73;
+check(revenge.lost(0)===7&&revenge.rage[0]===100&&revenge.lost(0)===0,'loss perk excludes passive and overflow');
+const fuel=new Match(0,{fuel:1}),cue=ball(0),enemy=ball(1);
+fuel.rage[0]=55;
+fuel.use(Skill.Normal,cue);fuel.impact(enemy,cue,200);enemy.fall=1;
+fuel.settle([cue,enemy,ball(1)]);
+check(fuel.lastFuelGain===15&&fuel.lastGain[0]===45,'fuel after base gains');
+fuel.settle([cue,ball(1)],false);
+check(!fuel.lastFuelGain,'no stale fuel feedback');
+const bank=new Match(0,{bank:1});
+bank.use(Skill.Normal,cue);
+check(!!bank.impact(cue,null,300)&&!bank.impact(cue,null,300),'one rebound cue per shot');
 console.log('Shot rage passed');

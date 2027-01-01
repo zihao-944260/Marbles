@@ -42,24 +42,24 @@ export class Events {
  private due=0;
  private cleaning=false;
  private regularBump=false;
- private support=false;
+ private support=0;
  private blueSupport=false;
  private fang=false;
- // Fang's one teammate return is independent of the score and the random event clock.
- teammate(balls:Piece[],props:Prop[]){
+ // Count confirmed losses, even when a previously returned ball falls again.
+ teammate(balls:Piece[],props:Prop[],losses=0){
   if(!(this.support||this.blueSupport)||!balls.some(b=>b.red&&!b.fall)||!balls.some(b=>!b.red&&!b.fall))return null;
   if(this.blueSupport){
    const blue=loanSpot(balls,props,Math.random,0);
    if(blue){this.blueSupport=false;return blue}
   }
-  if(!this.support)return null;
+  if(!this.support||losses<2*(3-this.support))return null;
   const spot=loanSpot(balls,props,Math.random,1);
-  if(spot)this.support=false;
+  if(spot)this.support--;
   return spot;
  }
  reset(outside=false,stage=0,blueSupport=false){
   this.blueSupport=blueSupport;
-  this.support=this.fang=stage===17;this.cleaning=stage===4;this.regularBump=stage===8;
+  this.fang=stage===17;this.support=this.fang?2:0;this.cleaning=stage===4;this.regularBump=stage===8;
   this.remaining=outside?[Incident.Bump,Incident.Loan,Incident.Sweat]:[0,1,2,3,4,5];
   this.budget=1+Math.floor(Math.random()*3);
   if(stage===3)this.remaining=this.remaining.filter(id=>id!==Incident.Teacher);

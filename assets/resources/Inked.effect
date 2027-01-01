@@ -20,6 +20,19 @@ CCEffect %{
           blendSrc: src_alpha
           blendDst: one_minus_src_alpha
       properties: *surface
+  - passes:
+    - vert: plasma-vs:vert
+      frag: plasma-fs:frag
+      rasterizerState: { cullMode: none }
+      depthStencilState: { depthTest: false, depthWrite: false }
+      blendState:
+        targets:
+        - blend: true
+          blendSrc: one
+          blendDst: one_minus_src_alpha
+      properties:
+        state: { value: [0, 0, 0, 0] }
+        bounds: { value: [0, 0, 0, 0] }
 }%
 CCProgram desk-vs %{
   precision highp float;
@@ -231,5 +244,134 @@ CCProgram desk-fs %{
     }
     vec3 chalk=mix(vec3(.97,.82,.67),vec3(1.,.985,.91),smoothstep(-.36,.29,-uv.y));
     return vec4(mix(chalk,vec3(1.,.99,.93),powder),max(cloud,powder)*params.w);
+  }
+}%
+
+CCProgram plasma-vs %{
+  precision highp float;
+  #include <builtin/uniforms/cc-global>
+  #include <builtin/uniforms/cc-local>
+  in vec3 a_position;
+  out vec2 v_plane;
+  vec4 vert(){
+    v_plane=a_position.xy;
+    return cc_matViewProj*cc_matWorld*vec4(a_position,1.);
+  }
+}%
+CCProgram plasma-fs %{
+  precision highp float;
+  in vec2 v_plane;
+  uniform Plasma { vec4 state; vec4 bounds; };
+  float rand2(vec2 p){
+    vec3 q=fract(p.xyx*vec3(.1031,.11369,.13787));
+    q+=dot(q,q.yzx+19.19);
+    return fract((q.x+q.y)*q.z);
+  }
+  float field2(vec2 p){
+    vec2 a=floor(p),f=fract(p);
+    f=f*f*(3.-2.*f);
+    return mix(mix(rand2(a),rand2(a+vec2(1.,0.)),f.x),
+               mix(rand2(a+vec2(0.,1.)),rand2(a+1.),f.x),f.y);
+  }
+  float turbulence(vec2 p){
+    return .55*field2(p)+.27*field2(p*2.17+21.)+.13*field2(p*4.41)+.05*field2(p*9.3);
+  }
+  // Continuous, piecewise linear displacement. Keep the two ends attached.
+  float jag(float x,float seed){
+    float i=floor(x);
+    return mix(rand2(vec2(i,seed)),rand2(vec2(i+1.,seed)),fract(x))-.5;
+  }
+  float wire(float x,float seed){
+    return (jag(x*5.,seed)*.19+jag(x*13.,seed+2.)*.089+jag(x*34.,seed+5.)*.045+
+      jag(x*79.,seed+7.)*.019)*min(1.,max(0.,min(x,1.-x)*8.));
+  }
+  float fork(vec2 p,float start,float len,float slope,float seed){
+    float u=(p.x-start)/len;
+    if(u<0.||u>1.)return 10.;
+    float y=wire(start,seed)+u*len*slope+len*wire(u,seed+14.)*1.7;
+    return abs(p.y-y)/max(.27,1.-.76*u*u);
+  }
+  vec4 frag(){
+    // Premultiplied emission with independent opacity for the hot core and halo.
+    vec2 p=v_plane*bounds.xy;
+    float t=state.y,r=bounds.z,L=bounds.w,q=state.z;
+    if(state.x>3.5){
+      vec2 v=p/r;
+      if(L>0.){
+        v.x+=.5*L/r;
+        float u=clamp(v.x*r/L,0.,1.);
+        float y=v.y/(1.-.46*u);
+        float weight=smoothstep(.88,1.14,length(v))*smoothstep(.12,.8,v.x)*(1.-smoothstep(.26,1.,u))*q;
+        float glow=exp(-2.5*y*y);
+        float strand=exp(-45.*(y+.37)*(y+.37));
+        if(state.w>.5){
+          float shade=exp(-4.*(y-.24)*(y-.24));
+          return vec4(vec3(.11,.13,.16)*shade+vec3(.64,.78,.94)*strand*.42,shade*.43+strand*.22)*weight;
+        }
+        return vec4(vec3(.93,.49,.035)*glow*.47+vec3(.99,.95,.69)*strand*.61,.35*glow+.35*strand)*weight;
+      }
+      float flare=exp(-3.4*length(v));
+      float crossLight=exp(-25.*abs(v.x)-1.8*abs(v.y));
+      vec3 hue=mix(vec3(1.,.65,.17),vec3(.78,.88,1.),state.w);
+      return vec4(hue*(flare*1.35+crossLight)+vec3(1.)*exp(-16.*dot(v,v)),flare*.8)*q;
+    }
+    if(state.x>2.5){
+      vec2 uv=vec2(p.x/L+.5,p.y/L);
+      float seed=floor(t*19.)+state.w;
+      float x=clamp(uv.x,0.,1.);
+      float d=length(vec2(uv.x-x,uv.y-wire(x,seed)))*L;
+      float a=.23+.24*rand2(vec2(seed,2.));
+      float b=.58+.15*rand2(vec2(seed,8.));
+      float f=min(fork(uv,a,.25,.61,seed),fork(uv,b,.21,-.64,seed));
+      f=min(f,fork(uv,a+.12,.095,-.89,seed))*L;
+      float halo=exp(-d*.073)+.48*exp(-f*.21);
+      float line=exp(-d*.58)+.73*exp(-f*.95);
+      float core=exp(-d*d*.52)+.85*exp(-f*f*1.9);
+      float tip=state.w==7.?0.:.29*exp(-length(vec2(abs(p.x)-.5*L,p.y))*.067);
+      if(state.w==7.)q*=1.-smoothstep(.51,1.,uv.x);
+      vec3 rgb=vec3(.08,.19,1.)*(halo*.93+tip)+vec3(.25,.73,1.)*line*1.55+vec3(1.)*(core*1.8+tip*.9);
+      q*=1.-smoothstep(.78,1.,max(abs(v_plane.x),abs(v_plane.y)));
+      return vec4(rgb*q,clamp((halo*.59+line*.46+core+tip*.35)*q,0.,1.));
+    }
+    vec2 v=p/r;
+    float d=length(v);
+    if(state.x>1.5){
+      float n=turbulence(v*2.4+t*2.);
+      float vein=abs(d-1.04-(n-.5)*.69);
+      float spark=exp(-vein*55.)*smoothstep(.35,.67,n);
+      float glow=exp(-abs(d-1.)*3.);
+      float fade=1.-smoothstep(1.45,2.35,d);
+      return vec4((vec3(.08,.24,1.)*glow*.88+vec3(.92,1.4,1.9)*spark)*fade*q,
+                  clamp((glow*.42+spark*.92)*fade*q,0.,1.));
+    }
+    float h=0.,glow=0.,fade=1.;
+    if(state.x<.5){
+      // Local +X trails the ball. Smaller eddies ride on a slower rolling plume.
+      v.x+=L*.5/r;
+      d=length(v);
+      float u=clamp(v.x*r/L,0.,1.);
+      vec2 flowUV=vec2(v.x*.84-t*8.,v.y*1.65);
+      float curl=turbulence(flowUV*.72+vec2(0.,t*.65))-.5;
+      flowUV.y+=curl*2.6;
+      float n=turbulence(flowUV*1.62+vec2(-t*2.,0.));
+      float width=abs(v.y+curl*(.55+u*2.1));
+      float body=1.16-length(vec2(min(0.,v.x),width))-.98*u;
+      h=body+(n-.52)*1.45+curl*.68-.35*u;
+      h=max(h,1.21-d+(n-.42)*.88);
+      glow=exp(-1.55*width-2.*u)*smoothstep(-2.,0.,v.x)+.39*exp(-abs(d-1.)*2.);
+      fade=smoothstep(.73,1.04,d)*(1.-smoothstep(.78,1.,u));
+      fade*=1.-smoothstep(.75,1.,max(abs(v_plane.x),abs(v_plane.y)));
+    }else{
+      float age=state.w;
+      vec2 dir=v/max(.01,d);
+      float n=turbulence(dir*3.+v*1.5-dir*age*5.);
+      h=1.16-d/(.9+age*3.2)+1.75*(n-.51)-age*.96;
+      glow=exp(-d*1.2);
+      fade=1.-smoothstep(2.35,3.8,d);
+    }
+    float flame=smoothstep(-.21,.34,h);
+    vec3 fire=mix(vec3(1.,.044,.002),vec3(1.,.53,.024),smoothstep(.02,.61,h));
+    fire=mix(fire,vec3(1.,.99,.71),smoothstep(.45,1.,h));
+    return vec4((fire*flame+vec3(.93,.17,.009)*glow)*fade*q,clamp(flame*.94*fade*q,0.,1.));
   }
 }%

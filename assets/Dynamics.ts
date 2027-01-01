@@ -61,7 +61,7 @@ export function rubber(b:Body,hit:Contact){
  b.spin+=.12*(b.vy*u-b.vx*w)/R;
  hit(b,null,v,b.x-u*R,b.y-w*R);
 }
-export function collide(a:Body,b:Body,heavy:Body|null,hit:Contact,defense=0,redDefense=0,steelMass=2.5,redMass=1,blueMass=1){
+export function collide(a:Body,b:Body,heavy:Body|null,hit:Contact,defense=0,redDefense:number|((b:Body)=>number)=0,steelMass=2.5,redMass=1,blueMass=1){
  let x=b.x-a.x,y=b.y-a.y;
  const d=Math.hypot(x,y);
  if(d>=2*R)return;
@@ -76,8 +76,8 @@ export function collide(a:Body,b:Body,heavy:Body|null,hit:Contact,defense=0,redD
  const slip=(a.vy-b.vy)*x-(a.vx-b.vx)*y+R*(a.spin+b.spin);
  const tangent=Math.max(-.055*impulse,Math.min(.055*impulse,slip/(3.5*(m+n))));
  const ix=x*impulse-y*tangent,iy=y*impulse+x*tangent;
- const da=1-(a.red===0?defense:redDefense);
- const db=1-(b.red===0?defense:redDefense);
+ const da=1-(a.red===0?defense:typeof redDefense==='number'?redDefense:redDefense(a));
+ const db=1-(b.red===0?defense:typeof redDefense==='number'?redDefense:redDefense(b));
  a.vx-=ix*n*da;a.vy-=iy*n*da;b.vx+=ix*m*db;b.vy+=iy*m*db;
  a.spin-=2.5*tangent*n/R*da;b.spin-=2.5*tangent*m/R*db;
  hit(va>=-vb?b:a,va>=-vb?a:b,v,(a.x+b.x)/2,(a.y+b.y)/2);
@@ -285,7 +285,7 @@ function pair(a:Prop,b:Prop){
  return true;
 }
 
-export function resolve(balls:Body[],layout:Prop[],heavy:Body|null,hit:Contact,defense=0,redDefense=0,steelMass=2.5,redMass=1,blueMass=1){
+export function resolve(balls:Body[],layout:Prop[],heavy:Body|null,hit:Contact,defense=0,redDefense:number|((b:Body)=>number)=0,steelMass=2.5,redMass=1,blueMass=1,ghost:Body|null=null){
  for(let pass=0;pass<24;pass++){
   let moved=false;
   for(let i=0;i<layout.length;i++){
@@ -298,12 +298,12 @@ export function resolve(balls:Body[],layout:Prop[],heavy:Body|null,hit:Contact,d
   for(let i=0;i<balls.length;i++){
    const a=balls[i];if(a.fall)continue;
    for(let j=0;j<i;j++){
-    const b=balls[j];if(b.fall)continue;
+    const b=balls[j];if(b.fall||((a===ghost||b===ghost)&&a.red===b.red))continue;
     const dx=a.x-b.x,dy=a.y-b.y;
     if(dx*dx+dy*dy>=(2*R-.001)**2)continue;
     collide(a,b,heavy,hit,defense,redDefense,steelMass,redMass,blueMass);moved=true;
    }
-   if(obstacles(a,hit,layout,heavy,steelMass,redMass,blueMass))moved=true;
+   if(a!==ghost&&obstacles(a,hit,layout,heavy,steelMass,redMass,blueMass))moved=true;
   }
   if(!moved)break;
  }
@@ -384,7 +384,9 @@ function snackLayout(stage:number,random:()=>number,compact=false){
 }
 export function opening(previous:Prop[]=[],random=Math.random,venue:Venue='classroom',fixed=0,extra=false,stage=0){
  const dense=venue==='shop'&&(stage===7||stage===9);
- const count=fixed||minTeam+Math.floor(random()*(maxTeam-minTeam+1));
+ // The final boss must begin above the three-marble awakening threshold.
+ const minimum=stage===20?4:minTeam;
+ const count=fixed||minimum+Math.floor(random()*(maxTeam-minimum+1));
  const sizes=stage===14?[2,5]:stage===19?[1,4]:[count+Number(extra),count];
  // Leave extra depth between rows because the camera foreshortens the desk.
  const attempts=stage===18?40:stage===12?20:8;

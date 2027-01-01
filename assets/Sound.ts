@@ -58,6 +58,8 @@ export class Sound {
  toss(){this.play("flick",.28)}
  bounce(i:number){this.play(i?"tick":"clack",[.64,.38,.22][i])}
  sweep(){this.play('sweep',.57)}
+ reward(){this.play('stamp',.48);this.play('pull3',.22)}
+ turnPage(){this.play('paper-snap',.34)}
  preview(){this.play('clack',.65)}
  adjust(){
   if(this.music)this.music.volume=!this.quiet&&this.enabled[0]?.17*this.levels[0]/70:0;

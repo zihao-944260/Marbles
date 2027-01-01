@@ -1,3 +1,7 @@
+import {Light,SkillArt,rivalInk} from './SkillArt';
+import {Strike,closeUpBeat,closeUpDuration} from './Strike';
+import {drawStrike,drawCloseUp} from './StrikeArt';
+import {homePieces,homePose,homeBall,homeZoom} from './HomeArt';
 import {AimArt,animateAim,drawAim} from './ComicAim';
 import {RivalTalk} from './RivalLines';
 import {rageFire} from './ComicScene';
@@ -6,7 +10,7 @@ import {loadBacks,loadPortraits,loadCast,loadScenery,venueBundle} from './Chapte
 import {Glass,CoreMeshes,rewardDesign} from './Glass';
 import {Progression,seniorSlot,chapter,chapters,chapterIndex} from './Progression';
 import {FaceOff} from './FaceOff';
-import {marbleCount,skillTile,skillX,skillY} from './ComicControls';
+import {skillColors,marbleCount,skillTile,skillX,skillY} from './ComicControls';
 import {turnBanner,Notice} from './TurnBanner';
 import {finish} from './Finish';
 import {drawSweep} from './Sweep';
@@ -21,7 +25,7 @@ import {Teacher} from './Teacher';
 import {schoolSupplies} from './Stationery';
 import {Menu,GameButton} from './Menu';
 import {Sound} from './Sound';
-import {toss,Match,Planner,Skill,names,maxSpeed,rageFull} from './Match';
+import {insetBall,toss,Match,Planner,Skill,names,maxSpeed,rageFull} from './Match';
 import { _decorator, game, Game, Component, Quat, Node, Camera, Rect, MeshRenderer, Material, EffectAsset, resources,
  Texture2D, primitives, utils, Vec3, Vec4, Layers, view, ResolutionPolicy, Graphics, Color, UITransform, Label, input, Input, EventTouch, sys } from 'cc';
 declare const wx: {getMenuButtonBoundingClientRect?:()=>{left:number},getWindowInfo?:()=>{windowWidth:number}};
@@ -35,6 +39,10 @@ function desk(x:number,y:number){
 }
 function world(x:number,y:number,h=0){return new Vec3(x,-.6*y+.8*h,-D+.8*y+.6*h)}
 function screen(p:Vec3){return {x:mid-F*p.x/p.z,y:cy+F*p.y/p.z,k:-F/p.z}}
+function skillSpot(b:{x:number,y:number},r=R){
+ const k=F/(D-.8*b.y-.6*r);
+ return {x:b.x*k,y:(-.6*b.y+.8*r)*k,r:r*k};
+}
 function cut(p:number[]){
  const ids=p.filter((_,i)=>i%2===0).map((_,i)=>i),tri:number[]=[];
  const cross=(a:number,b:number,c:number)=>(p[2*b]-p[2*a])*(p[2*c+1]-p[2*a+1])-(p[2*b+1]-p[2*a+1])*(p[2*c]-p[2*a]);
@@ -69,6 +77,15 @@ export class Marbles extends Component{
  private sweepAge=0;
  private swept:Prop[]=[];
  private stageTag:Label;
+ // Separate from noticeTime: incidents use that clock for physics and input locks.
+ private perkWord:Label;
+ private perkTime=-10;
+ private perkRank=0;
+ private perk(text:string,rank=1){
+  if(this.t-this.perkTime<.72&&rank<=this.perkRank)return;
+  this.perkTime=this.t;this.perkRank=rank;
+  this.perkWord.string=text;
+ }
  private speech:Label;
  private talk=new RivalTalk();
  private slow=0;
@@ -116,9 +133,27 @@ export class Marbles extends Component{
  private audience:((m:Motion)=>void)[]=[];
  private redShift=0;
  private startX=0;private startY=0;private remainder=0;
- private intensity=0;private moving=false;
+ private strike=new Strike();
+ private materialHit=false;
+ private mirror=new Vec4();
+ private reflectNearest(b:Ball){
+  let closest:Ball=null,limit=250*250;
+  for(const other of this.balls){
+   if(other===b||other.fall)continue;
+   const d=(b.x-other.x)**2+(b.y-other.y)**2;
+   if(d<limit){limit=d;closest=other}
+  }
+  const dx=closest?closest.x-b.x:0,dy=closest?closest.y-b.y:0;
+  this.mirror.set(dx,-.6*dy,.8*dy,closest?(closest.red?R:-R):0);
+  b.glass.mat.setProperty('nearby',this.mirror);
+ }
+ private get usesMaterialImpact(){return this.skill===Skill.Steel||this.skill===Skill.Split}
+ private closeUp:{ball:Ball,age:number,travel:number}=null;
+ private moving=false;
  private delta=new Quat();private axis=new Vec3();
  private pool:Ball[]=[];
+ // Render-only satellites. Identity is stable even when the other one disappears.
+ private satellites:{light:Vec4,body:Match['shards'][number],ball:Node,shade:Node,glass:Glass,shadow:Material,rotation:Quat,old:Quat,x:number,y:number}[]=[];
  private balls:Ball[]=[];private g:Graphics;private banner:Label[];private counts:Label[]=[];private rageWords:Label[]=[];
  private status:Graphics;
  private statusKey='';
@@ -129,11 +164,13 @@ export class Marbles extends Component{
  private title:Label;private summary:Label;private replay:Label;
  private picked:Ball=null;private power=Skill.Normal;
  private cast:Ball=null;private skill=Skill.Normal;private fired=-10;
- private impactTime=-10;private impactX=0;private impactY=0;
+ private impactTime=-10;
  private windWord:Label;
+ private deficits:Label[]=[];
  private buttons:Label[]=[];private callout:Label;
- private hit=-1;private hx=0;private hy=0;private dx=0;private dy=0;private extra=0;
+ private dx=0;private dy=0;private extra=0;
  private gainTime=-10;
+ private awakening=-10;
  private cores:CoreMeshes;
  private ready=false;private width=0;private height=0;private lens:Camera;private panorama:Node;private scenery:Material;private viewportHeight=1;private screenPolicy=-1;private burst:Label;private touch=-1;
  private fitScreen(){
@@ -156,14 +193,14 @@ export class Marbles extends Component{
   this.sound.load(this.node);
   this.fitScreen();
   resources.load(['Inked','Glass','Court','Courtyard','Yearbook'],EffectAsset,(err,effects)=>{if(err)throw err;this.ink=effects[0];
-   resources.load('room/texture',Texture2D,(err,room)=>{
+   resources.load(['room/texture','home-classroom/texture','home-art/texture'],Texture2D,(err,images)=>{
     if(err)throw err;
     this.cores=new CoreMeshes();
     this.sports=new Material();this.sports.initialize({effectAsset:effects[2]});
     this.sportsShadow=new Material();this.sportsShadow.initialize({effectAsset:effects[2],technique:1});
     this.yard=new Material();this.yard.initialize({effectAsset:effects[3]});
     this.yardShadow=new Material();this.yardShadow.initialize({effectAsset:effects[3],technique:1});
-    this.init(room,effects[1],effects[4]);
+    this.init(images[0],effects[1],effects[4],images[1],images[2]);
    });
   });
  }
@@ -301,7 +338,7 @@ export class Marbles extends Component{
   }).catch(error=>{this.castJob=null;throw error});
   return this.castJob;
  }
- private init(room:Texture2D,glassEffect:EffectAsset,yearbook:EffectAsset){
+ private init(room:Texture2D,glassEffect:EffectAsset,yearbook:EffectAsset,backdrop:Texture2D,art:Texture2D){
   this.backgrounds.set('classroom',room);
   this.root=new Node('Classroom 3D');this.root.parent=this.node.scene;
   const camera=new Node('Table camera');camera.parent=this.root;
@@ -328,6 +365,7 @@ export class Marbles extends Component{
    front.push((x-mid)*depth/F,(cy-y)*depth/F,-depth)
   }
   this.mesh('Apron',wood,front,[92/W,809/H,1580/W,809/H,1580/W,871/H,92/W,871/H],[0,1,2,0,2,3]).parent=this.table;
+  this.createCover(backdrop,art);
   const fieldStart=this.root.children.length;
   // Near desk edge covers the audience waistlines as they lean over it.
   const deskLip=[220,325,288,319,341,294,416,295,421,283,724,283,724,448,220,448];
@@ -364,9 +402,11 @@ export class Marbles extends Component{
    label.outlineWidth=i===1?3:0;label.node.active=i<2;
    return label;
   });
+  this.deficits=skillX.map(x=>this.label(x,skillY-85,23));
   this.buttons=skillX.map(x=>{
    const l=this.label(x,skillY,29);l.isItalic=true;l.outlineWidth=2;return l;
   });
+  this.perkWord=this.label(188,230,28);this.perkWord.isItalic=true;this.perkWord.node.active=false;
   this.stageTag=this.label(180,187,23);this.stageTag.isItalic=true;
   this.speech=this.label(1170,183,27);this.speech.enableOutline=false;
   this.callout=this.label(1110,83,40);this.callout.node.angle=6;
@@ -388,6 +428,17 @@ export class Marbles extends Component{
   const field=this.root.children.slice(fieldStart);
   // Preserve the menu visibility list before grouping the moving parts.
   for(const b of this.pool){b.ball.parent=this.table;b.shade.parent=this.table}
+  for(let i=0;i<2;i++){
+   const ball=new Node('Amber satellite');ball.parent=this.table;
+   const renderer=ball.addComponent(MeshRenderer);renderer.mesh=sphere;
+   const glass=new Glass(glassEffect,room,false,renderer,this.cores);
+   glass.setDesign('glass');glass.roll(0,0,0,0,0,Skill.Split);
+   const shadow=this.material(null,2);
+   shadow.setProperty('params',new Vec4(2,9,i?1:-1,.15));
+   const shade=this.plane('Amber focus',shadow,2.4*R,2.4*R);shade.parent=this.table;
+   ball.active=shade.active=false;
+   this.satellites.push({light:new Vec4(),body:null,ball,shade,glass,shadow,rotation:new Quat(),old:new Quat(),x:0,y:0});
+  }
   // Pool outside the menu visibility group so hidden puffs stay hidden.
   for(let i=0;i<trailCapacity+impactCapacity;i++){
    const mat=this.material(null,3.25);
@@ -395,6 +446,7 @@ export class Marbles extends Component{
    this.particles.push({node,mat,params:new Vec4(3.25,0,0,0),born:0,x:0,y:0,size:0,opacity:0,dx:0,dy:0,life:0,lift:0});
   }
   const show=(home:boolean)=>{
+   this.homeRoot.active=home;
    for(const n of this.portraits)n.active=home;
    for(const n of field)n.active=!home;
    for(const n of this.players)n.active=!home;
@@ -416,6 +468,7 @@ export class Marbles extends Component{
     mat.setProperty('rims',rims);
     mat.setProperty('registration',vertical);
    }
+   for(const b of this.satellites)b.glass.setEnvironment(environment,rims,vertical);
    for(const b of this.pool)b.glass.setEnvironment(environment,rims,vertical);
   },async venue=>{
    const selected=this.progress.character;
@@ -437,17 +490,20 @@ export class Marbles extends Component{
   input.on(Input.EventType.TOUCH_END,this.release,this);input.on(Input.EventType.TOUCH_CANCEL,this.cancel,this);
  }
  onDestroy(){
+  this.lights.forEach(l=>l.mat.destroy());
+  for(const b of this.satellites){b.glass.destroy();b.shadow.destroy()}
   game.off(Game.EVENT_HIDE,this.interruptTouch,this);
   input.off(Input.EventType.TOUCH_START,this.press,this);
 input.off(Input.EventType.TOUCH_MOVE,this.move,this);
 input.off(Input.EventType.TOUCH_END,this.release,this);
-input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();this.yard?.destroy();this.yardShadow?.destroy();this.sports?.destroy();this.sportsShadow?.destroy();this.pool.forEach(b=>{b.glass.destroy();b.shadow.destroy()});this.menu?.destroy();this.cores?.destroy();this.particles.forEach(p=>p.mat.destroy());this.models.forEach(mesh=>mesh.destroy());this.propPaint.forEach(mat=>mat.destroy())}
+input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();this.homeMaterials.forEach(m=>m.destroy());this.yard?.destroy();this.yardShadow?.destroy();this.sports?.destroy();this.sportsShadow?.destroy();this.pool.forEach(b=>{b.glass.destroy();b.shadow.destroy()});this.menu?.destroy();this.cores?.destroy();this.particles.forEach(p=>p.mat.destroy());this.models.forEach(mesh=>mesh.destroy());this.propPaint.forEach(mat=>mat.destroy())}
  private preloadNextChapter(){
   const {group,stage}=this.progress,next=chapters[group+1];
   if(next&&stage>=(group+1)*seniorSlot-1)
    venueBundle(next.venue).catch(error=>console.warn(next.title+'预加载失败',error));
  }
  private reset(home=false){
+  this.endCloseUp(!home);this.strike.reset();
   // Keep the same character through the end animation even after finish() increments wins.
   const run=this.progress,stage=run.active&&!home?run.stage:0;
   this.talk=new RivalTalk();this.slow=0;this.slowed=false;this.speechUntil=0;this.swept=[];
@@ -461,17 +517,19 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   this.menu.setAim();
   const previous=this.match.layout;
   this.sweepAge=0;this.swish.node.active=this.loanWord.node.active=this.wipeWord.node.active=false;
-  this.sound.reset();this.bumpTime=-10;this.shiftDesk(0);this.bang.node.active=false;
-  this.teacher?.reset();this.disturbance=false;this.noticeTime=-10;this.notice=null;this.borrowed=null;
+  this.awakening=-10;this.sound.reset();this.bumpTime=-10;this.shiftDesk(0);this.bang.node.active=false;
+  this.teacher?.reset();this.disturbance=false;this.noticeTime=-10;this.notice=null;this.borrowed=null;this.perkTime=-10;
   for(const puff of this.particles)puff.node.active=false;
+  for(const b of this.satellites){b.body=null;b.ball.active=b.shade.active=false}
+  this.clearLights();this.skillArt.reset();this.zapTime=-10;
   this.cast=null;this.skill=0;this.fired=this.impactTime=-10;
   this.acting=new Acting();this.remainder=0;this.moving=false;
   this.touch=-1;this.heavy=null;this.events.friendly=this.progress.active?this.progress.friendly:0;this.duel=home?null:toss();
-  this.match=new Match(this.duel?.first,stage?{...run.levels}:{},stage?run.level.accuracy:.078,stage,Math.random,home?0:run.character);
+  this.match=new Match(this.duel?.first,stage?{...run.levels}:{},stage?run.level.accuracy:.078,stage,Math.random,home?0:run.character,[...run.loadout]);
   this.events.reset(this.menu.venue!=='classroom',stage,!!this.match.boosts.support);
-  this.ai=null;this.aimTime=-1;this.turnTime=this.t;this.hit=-1;this.power=0;this.picked=null;
+  this.ai=null;this.aimTime=-1;this.turnTime=this.t;this.power=0;this.picked=null;
   const start=home?null:opening(previous,Math.random,this.menu.venue,stage?run.level.count:0,!!this.match.boosts.extra,stage);
-  if(start)this.sizes=start.teams.map(team=>team.length);
+  if(start){this.sizes=start.teams.map(team=>team.length);this.match.startRack(this.sizes[1])}
   this.match.layout=start?start.layout:previous;
   this.rollingProps.clear();this.previous.clear();
   this.cups=[];
@@ -508,7 +566,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    b.shadow.setProperty('params',b.light);
    const slot=i%(maxTeam+1);
    const pos=start?.teams[b.red][slot];
-   b.ball.active=b.shade.active=home?slot<3:!!pos;
+   b.ball.active=b.shade.active=home?slot===0:!!pos;
    if(!b.ball.active)return;
    this.balls.push(b);
    Object.assign(b,pos,{vx:0,vy:0,fall:0,rollX:0,rollY:0,spin:0,flash:0,dustDistance:0,waterDistance:-1,drift:0});
@@ -631,8 +689,8 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
  private gameHit(x:number,y:number):GameButton{
   if(this.match.result)return Math.abs(x-mid+(y-587)*.36)<185&&Math.abs(y-587)<55?'again':null;
   if(this.wiping||this.borrowed||this.moving||this.match.side||this.match.skillsLocked)return null;
-  if(Math.abs(x-skillX[0])<77&&Math.abs(y-skillY)<80&&this.match.rageReady(0,Skill.Fire))return 'fire';
-  if(Math.abs(x-skillX[1])<77&&Math.abs(y-skillY)<80&&this.match.rageReady(0,Skill.Steel))return 'steel';
+  if(Math.abs(x-skillX[0])<77&&Math.abs(y-skillY)<80&&this.match.rageReady(0,this.match.loadout[0]))return 'slot0';
+  if(Math.abs(x-skillX[1])<77&&Math.abs(y-skillY)<80&&this.match.rageReady(0,this.match.loadout[1]))return 'slot1';
   return null;
  }
  private gameClick(key:GameButton){
@@ -647,12 +705,13 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    this.reset();return;
   }
   if(this.match.skillsLocked)return;
-  const p=key==='fire'?Skill.Fire:Skill.Steel;
+  const p=this.match.loadout[key==='slot0'?0:1];
   this.power=this.power===p?0:p;
  }
  private press(e:EventTouch){
   this.sound.startMusic();
   if(this.touch!==-1||this.teacher?.active)return;
+  if(this.closeUp){this.endCloseUp();return}
   if(this.duelTime>=0){this.duelTime=duelDuration;return}
   let {x,y}=this.point(e);
   if(this.menu.press(e.getID(),x,y))return;
@@ -717,13 +776,22 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   this.menu.setAim();this.launch(b);
  }
  private launch(b:Ball){
-  if(!this.match.use(this.power,b,this.balls))return;
-  this.slowed=false;
+  const m=this.match;
+  if(!m.use(this.power,b,this.balls))return;
+  if(!b.red){
+   if(this.power&&m.boosts.final&&m.lastBlue)this.perk('最后一战 · 无限施放',2);
+   else if(this.power&&m.rage[0]>0)this.perk('双重施法 · 保留怒气',2);
+   else if(this.power===Skill.Steel&&m.boosts.anvil)this.perk('重铁无双 · 质量翻倍');
+   else if(m.lastBlue&&m.boosts.last)this.perk('绝地反击 · 力度翻倍');
+  }
+  this.slowed=false;this.strike.reset();
   this.cast=this.power?b:null;this.skill=this.power;this.fired=this.t;this.impactTime=-10;
   Object.assign(b,this.velocity(b));this.moving=true;b.dustDistance=0;
+  if(b.red&&this.match.rival)this.match.launchRed(b,this.balls,this.ai.best);
+  if(this.skill)this.skillArt.begin(b);
   this.sound.launch(this.power,this.charge());
   this.acting.shoot(b.red,this.t,b.vx,speed(b),this.power);
-  this.heavy=this.power===2?b:null;this.power=0;
+  this.heavy=this.power===Skill.Steel?b:null;this.power=0;
   this.picked=null;this.touch=-1;this.ai=null;
  }
  private computer(){
@@ -800,7 +868,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   p.x=b.x-u*28-w*side*7;
   p.y=b.y-w*28+u*side*7;
   p.dx=-u*10-w*side*13;p.dy=-w*10+u*side*13;
-  p.opacity=strength*(.63+.24*size);
+  p.opacity=strength*(.63+.24*size)*(b===this.cast&&this.usesMaterialImpact ? .28 : 1);
   p.born=this.t-this.remainder;
   p.life=.14+.075*strength+.035*size;
   p.size=(33+23*size)*(.65+.35*strength);
@@ -814,7 +882,8 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   const mass=this.heavy&&(this.heavy===b||this.heavy===other)?1.22:1;
   const force=Math.min(1,(v-35)*mass*(other?1:.72)/2150);
   const power=Math.pow(force,.76);
-  const count=2+Math.round(12*power);
+  const subdued=this.usesMaterialImpact&&(this.cast===b||this.cast===other);
+  const count=2+Math.round((subdued?6:12)*power);
   const normal=Math.atan2(b.y-y,b.x-x);
   const reach=37+169*power;
   for(let j=0;j<count;j++){
@@ -830,7 +899,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    p.lift=(10+48*power)*(.52+.48*seed);
    p.size=(17+21*power)*(.72+.56*seed);
    p.life=.21+.16*power+.06*seed;
-   p.opacity=.76+.21*seed;
+   p.opacity=(.76+.21*seed)*(subdued ? .44 : 1);
    p.params.x=3.25;p.params.y=i%31;p.node.angle=side*(15+seed*39);
    p.node.active=true;
   }
@@ -851,25 +920,75 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    p.mat.setProperty('params',p.params);
   }
  }
+ private incomingSpeed=0;
  private contact=(victim:Ball,other:Ball|null,v:number,x:number,y:number,kind?:string)=>{
+  const b=this.cast;
+  if(this.skill===Skill.Split&&b&&(b===victim||b===other)&&
+     this.match.splitOnContact(b,x,y,this.incomingSpeed,!other)){
+   this.satellites.forEach((s,i)=>{
+    s.body=this.match.shards[i];s.x=b.x;s.y=b.y;
+    s.old.set(b.rotation);s.rotation.set(b.rotation);
+   });
+   this.skillArt.addShards(this.match.shards);
+  }
   if(v>35){victim.dustDistance=0;if(other)other.dustDistance=0}
   if(v<35)return;
   if(kind==='top')this.daylight.y=Math.max(this.daylight.y,Math.min(1,v/1200));
   if(this.menu.venue!=='court')this.splashChalk(victim,other,v,x,y);
   else if(inPuddle(this.match.layout,{x,y}))this.spray(x,y,victim.vx,victim.vy,v);
-  this.match.impact(victim,other,v);
-  if(other&&this.skill===Skill.Fire&&this.cast===other)this.match.blast(other,victim,this.balls);
+  if(this.match.impact(victim,other,v))this.perk('借力打力 · 反弹 +30%');
+  if(!victim.red&&other?.red&&v>=150&&this.match.boosts.defense)
+   this.perk('铁壁防守 · 击退减免 '+Math.round(this.match.blueDefense*100)+'%');
+  if(this.match.rival&&this.match.side)this.match.redContact(victim,other,v,this.balls);
+  if(!this.match.side&&other&&this.skill===Skill.Fire&&this.cast===other&&this.match.blast(other,victim,this.balls))this.perk('烈焰爆破 · 冲击波',2);
+  if(other&&this.skill===Skill.Thunder&&this.cast===other&&!this.match.arcs.length){
+   this.match.thunder(other,victim,this.balls,v);this.zapTime=this.t;
+  }
   this.sound.contact(v,!other,kind);
   const p=screen(world(x,y,R)),strength=Math.min(1,v/1350);
   if(this.cast&&(victim===this.cast||other===this.cast)&&this.t-this.impactTime>.24){
-   this.impactX=p.x;this.impactY=p.y;this.impactTime=this.t;
+   const center=skillSpot(this.cast);
+   this.skillArt.hit({x:p.x-mid,y:cy-p.y,r:R*p.k},this.t,this.skill,false,
+    Math.atan2(cy-p.y-center.y,p.x-mid-center.x),strength,{x,y});
+   this.impactTime=this.t;
   }
   victim.flash=strength;if(other)other.flash=strength;
-  if(this.t-this.hit<.12&&strength<this.intensity)return;
-  this.hx=p.x;this.hy=p.y;this.hit=this.t;this.intensity=strength;
-  if(other)this.acting.impact(victim.red,this.t,v,p.x);
+  const target=screen(world(victim.x,victim.y,R));
+  const angle=Math.atan2(p.y-target.y,target.x-p.x);
+  const skill=this.cast&&(victim===this.cast||other===this.cast)?this.skill:Skill.Normal;
+  const word=skill===Skill.Fire?'轰!':skill===Skill.Steel?'铛!':v>=1450?'嘭!':'砰!';
+  const opponent=!!other&&other.red!==victim.red&&!this.disturbance&&!this.closeUp;
+  if(this.strike.contact(v,opponent,!other,p.x-mid,cy-p.y,angle,word)){
+   this.materialHit=skill===Skill.Steel||skill===Skill.Split;
+   if(other)this.acting.impact(victim.red,this.t,v,p.x);
+  }
  };
  private get sweeping(){return this.disturbance&&this.teacher.incident===Incident.Sweep}
+ // Reuse a small pool of camera-facing quads. Only active light footprints
+ // are shaded, and no texture atlas is added to the WeChat package.
+ private lights:{node:Node,mat:Material,state:Vec4,bounds:Vec4}[]=[];
+ private lightCount=0;
+ private clearLights(){
+  while(this.lightCount)this.lights[--this.lightCount].node.active=false;
+ }
+ private skillArt=new SkillArt(skillSpot,(kind,p,angle,length,power,phase)=>{
+  if(power<.02||this.lightCount>=10)return;
+  if(this.lightCount===this.lights.length){
+   const mat=new Material();mat.initialize({effectAsset:this.ink,technique:2});
+   const node=this.plane('Skill light',mat,1,1);
+   this.lights.push({node,mat,state:new Vec4(),bounds:new Vec4()});
+  }
+  const {node,mat,state,bounds}=this.lights[this.lightCount++];
+  const offsetTrail=kind===Light.Flame||kind===Light.Glint,arc=kind===Light.Arc;
+  const h=arc?Math.max(52,length*.31):p.r*(kind===Light.Burst?3.85:2.55);
+  const w=(arc?45:h)+length*.5,offset=offsetTrail?length*.5:0;
+  node.active=true;
+  node.setPosition(p.x+offset*Math.cos(angle),p.y+offset*Math.sin(angle),-F);
+  node.setRotationFromEuler(0,0,angle*180/Math.PI);node.setScale(w,h,1);
+  mat.setProperty('state',state.set(kind,this.t,power,phase));
+  mat.setProperty('bounds',bounds.set(w,h,p.r,length));
+ });
+ private zapTime=-10;
  private step(){
   // The broom only carries props. Skip collision resolution so it cannot push marbles.
   if(this.sweeping){
@@ -880,18 +999,27 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   }
   const idle=!this.moving,wind=this.match.wind;
   if(!idle)slide(this.match.layout);
+  if(this.cast?.red&&this.match.special)this.match.stepRed(this.cast);
   let dropped=false;
   for(const b of this.balls){
    if(b.fall>=.42)continue;
    const out=b.fall,oldX=b.x,resting=wind&&!out&&!b.vx&&!b.vy;
-   advance(b,tick,wind,this.match.layout,this.balls);
+   advance(b,tick,this.match.windFor(b),this.match.layout,this.balls);
    if(!b.fall){
     if(this.menu.venue==='court')this.disturbWater(b);
     else this.shedChalk(b);
    }
    if(!out&&b.fall&&!this.rescue(b)){
-    this.match.lost(b.red);dropped=true;this.sound.drop(this.t);this.acting.drop(b.red,this.t,b.x);
-    if(!idle&&!this.disturbance&&!this.slowed&&this.match.dramaticDrop(b,!this.balls.some(v=>v.red&&!v.fall))){
+    const bonus=this.match.lost(b.red);
+    if(bonus)this.perk('不甘示弱 · 怒气 +'+bonus,3);
+    dropped=true;this.sound.drop(this.t);this.acting.drop(b.red,this.t,b.x);
+    if(!idle&&!this.disturbance&&this.match.finalStrike(b,this.balls)){
+     const p=screen(world(b.x,b.y,R));
+     const travel=p.k*Math.hypot(b.vx+.8*b.vy*(p.x-mid)/F,b.vy*(.6+.8*(p.y-cy)/F));
+     this.slow=0;this.slowed=true;this.closeUp={ball:b,age:0,travel};
+     this.menu.setCinematic(true);
+     for(const n of this.arenaUI)n.active=false;
+    }else if(!idle&&!this.disturbance&&!this.slowed&&this.match.dramaticDrop(b)){
      this.slow=.44;this.slowed=true;
     }
    }
@@ -918,55 +1046,67 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    }
    return;
   }
-  resolve(this.balls,this.match.layout,this.heavy,this.contact,this.match.blueDefense,this.match.redDefense,this.match.steelMass(this.match.side),this.match.redMass,this.match.blueMass);
-  this.moving=movingProps(this.match.layout)||this.balls.some(b=>b.fall?b.fall<.42:speed(b)>0||b.rollX!==0||b.rollY!==0);
+  if(this.match.shards.length){
+   for(const s of this.satellites)if(s.body){
+    s.x=s.body.x;s.y=s.body.y;s.old.set(s.rotation);
+   }
+   this.match.stepSplit(this.cast,this.balls);
+   for(const s of this.satellites)if(s.body){
+    if(!this.match.shards.includes(s.body)){s.body=null;continue}
+    const {rollX,rollY}=s.body;
+    const axis=this.axis.set(rollY,.6*rollX,-.8*rollX),omega=axis.length()/(.6*R);
+    if(omega){
+     Quat.fromAxisAngle(this.delta,axis.normalize(),omega*tick);
+     Quat.multiply(s.rotation,this.delta,s.rotation);Quat.normalize(s.rotation,s.rotation);
+    }
+   }
+  }
+  if(this.skill===Skill.Split&&this.cast)this.incomingSpeed=speed(this.cast);
+  const ghost=this.skill===Skill.Ghost?this.cast:null;
+  resolve(this.balls,this.match.layout,this.heavy,this.contact,this.match.blueDefense,this.match.defenseFor(this.balls),this.match.steelMass(this.match.side),this.match.redMass,this.match.blueMass,ghost);
+  if(ghost&&!ghost.fall&&!speed(ghost))this.match.restore(ghost,this.balls,false);
+  if(this.skill)this.skillArt.sample(this.match.shards,this.t);
+  this.moving=this.match.pending||!!this.match.shards.length||movingProps(this.match.layout)||this.balls.some(b=>b.fall?b.fall<.42:speed(b)>0||b.rollX!==0||b.rollY!==0);
  }
  // Return a rescued marble inside the rim before counting any drops or rage.
  private rescue(b:Ball){
+  if(b===this.cast&&this.skill===Skill.Substitute&&!this.match.recalled){
+   const exit=skillSpot(b);
+   this.match.restore(b,this.balls,true);b.flash=1;
+   this.skillArt.returnTo(exit,b,this.t);
+   this.previous.delete(b);
+   this.notice=['替身弹','已返回出发点'];this.noticeTime=this.t;this.sound.bounce(0);
+   return true;
+  }
+  const saves=this.match.savesLeft;
   if(b.fall<=0||!this.match.rescue(b.red,!this.balls.some(v=>v.red===b.red&&!v.fall)))return false;
-  b.fall=0;
-  const inset=10;
-  if(b.y>480-inset)b.y=480-inset;else if(b.y<-442+inset)b.y=-442+inset;
-  const halfW=600+.036*(b.y+442)-inset;
-  if(b.x>halfW)b.x=halfW;else if(b.x<-halfW)b.x=-halfW;
-  b.vx=b.vy=b.rollX=b.rollY=0;
-  this.notice=[b.red?(this.match.card||'小花救球'):'救回一颗','弹珠被救了回来'];this.noticeTime=this.t;
+  insetBall(b);
+  const rescueName=this.match.stage===20?'全村的希望':this.match.card||'小花救球';
+  const rescue=saves?(this.match.boosts.magnet?'磁铁救球':'关卡救球'):'起死回生';
+  this.notice=[b.red?rescueName:rescue,'弹珠被救了回来'];this.noticeTime=this.t;
   this.sound.bounce(0);
   return true;
  }
  private effects(skill:Skill){
   const fire=skill===Skill.Fire,g=this.g,b=this.cast||this.picked;
-  const rim=fire?new Color(255,78,16):new Color(61,164,255);
+  const rim=skillColors[skill];
   const light=fire?new Color(255,232,95):new Color(211,251,255);
-  const stroke=(x:number,y:number,r:number,a:number,span:number,w:number,c:Color)=>{
-   g.strokeColor=c;g.lineWidth=w;g.arc(x-mid,cy-y,r,a,a-span,false);g.stroke();
-  };
   const shard=(x:number,y:number,a:number,len:number,w:number,c:Color)=>{
    const u=Math.cos(a),v=Math.sin(a);
    g.fillColor=c;g.moveTo(x-mid-v*w,cy-y-u*w);g.lineTo(x-mid+len*u,cy-y-len*v);
    g.lineTo(x-mid+v*w,cy-y+u*w);g.close();g.fill();
   };
-  if(b&&!b.fall){
-   const p=screen(b.ball.position),r=R*p.k;
-   const q=this.cast?Math.min(1,speed(b)/1300):this.charge();
-   const n=fire?9:6;
-   for(let i=0;i<n;i++){
-    const a=this.t*(fire?4:-2)+i*Math.PI*2/n;
-    const radius=r+5+2*Math.sin(this.t*14+i);
-    stroke(p.x,p.y,radius,a,fire?.65:.82,7,rim);
-    stroke(p.x,p.y,radius,a,fire?.39:.58,3,light);
-    if(fire&&!this.cast)shard(p.x+Math.cos(a)*radius,p.y+Math.sin(a)*radius,a+.38,7+q*(12+7*Math.sin(this.t*34+i)),4,light);
-   }
+  const p=b&&!b.fall?screen(b.ball.position):null;
+  const q=this.cast?Math.min(1,speed(b)/1300):this.charge();
+  const named=b?.red&&(this.cast?this.match.special:skill===this.match.signature);
+  if(!named||this.match.stage===15||this.match.stage===19)this.skillArt.draw(g,skill,p?{x:p.x-mid,y:cy-p.y,r:R*p.k}:null,this.t,q,!!this.cast,this.match.origin,this.match.recalled);
+  if(named&&p){
+   const target=this.ai?this.balls[this.ai.best.target]:null;
+   const ally=this.cast?this.match.partner:this.match.stage===17&&target?this.match.wingmate(b,this.balls,target):null;
+   this.skillArt.rival(g,this.match.stage,skillSpot(b),this.t,ally&&!ally.fall?skillSpot(ally):null,
+    target?skillSpot(target):null,this.t-this.impactTime);
   }
-  const age=this.t-this.impactTime;
-  if(age<.36){
-   const f=age/.36,x=this.impactX,y=this.impactY;
-   for(let i=0;i<12;i++){
-    const a=i*Math.PI/6,dist=32+Math.sqrt(f)*(fire?112:86);
-    if(!fire)stroke(x,y,dist,a,.46,7*(1-f),light);
-    shard(x+Math.cos(a)*dist,y+Math.sin(a)*dist,a,(1-f)*(i%2?34:61),8*(1-f),i%2?light:rim);
-   }
-  }
+  if(this.cast&&skill===Skill.Thunder)this.skillArt.lightning(this.match.arcs,this.t-this.zapTime);
   // Match the short burst of speed lines to the throwing player's follow-through.
   const ageShot=this.t-this.fired;
   if(this.cast&&ageShot<.38){
@@ -995,10 +1135,11 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   for(const b of this.balls)if(!b.fall){if(b.red)red++;else blue++}
   const locked=!!(side||this.moving||this.wiping||this.borrowed||patrol);
   const showGain=this.t-this.gainTime<1.2;
-  const fire=this.match.needed(0,Skill.Fire),steel=this.match.needed(0,Skill.Steel);
-  const fireDepth=this.menu.depth('fire'),steelDepth=this.menu.depth('steel');
+  const slots=this.match.loadout;
+  const needed=slots.map(id=>this.match.needed(0,id));
+  const depth=slots.map((_,i)=>this.menu.depth('slot'+i));
   const key=[blue,red,this.redShift,side,result,patrol,locked,rage[0],rage[1],lastGain[0],lastGain[1],
-   showGain,fire,steel,fireDepth,steelDepth,this.power].join('|');
+   showGain,...slots,...needed,...depth,this.power].join('|');
   if(key===this.statusKey&&(!this.power||locked))return;
   this.statusKey=key;
   const g=this.status;g.clear();
@@ -1010,13 +1151,13 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   this.rageWords.forEach((l,i)=>{
    l.node.active=!result;
    if(result)return;
-   const v=this.match.rage[i],gain=this.match.lastGain[i];
+   const v=this.match.rage[i],gain=this.match.lastGain[i],ready=i?this.match.redReady:v>=rageFull;
    const k=i?Math.max(.68,Math.min(1,(382-this.redShift)/382)):1;
    const x=i?1582-this.redShift-103*k:193,y=146,w=132,h=11;
    g.lineWidth=3;g.strokeColor=black;g.roundRect(x-mid-w/2,cy-y-h/2,w,h,h/2);g.stroke();
    g.fillColor=black;g.roundRect(x-mid-w/2+3,cy-y-h/2+3,w-6,h-6,(h-6)/2);g.fill();
    if(v){
-    g.fillColor=v>=rageFull?gold:new Color(255,103,18);
+    g.fillColor=ready?gold:new Color(255,103,18);
     const fw=Math.max(h-6,(w-6)*v/rageFull);
     g.roundRect(i?x-mid-w/2+3+(w-6)-fw:x-mid-w/2+3,cy-y-h/2+3,fw,h-6,(h-6)/2);g.fill();
    }
@@ -1026,16 +1167,18 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
     g.rect(tx,cy-y-h/2+3,2,h-6);g.fill();
    }
    const flash=gain>0&&showGain;
-   l.string=flash?'+'+gain:v+'/'+rageFull;l.color=flash||v>=rageFull?gold:white;
+   l.string=flash?'+'+gain:v+'/'+rageFull;l.color=flash||ready?gold:white;
    l.node.setPosition(i?x-mid-w/2-58:x-mid+w/2+58,cy-y);
   });
   this.buttons.forEach((l,i)=>{
    l.node.active=!result;
+   const missing=needed[i],hint=this.deficits[i];
+   hint.node.active=!result&&!patrol&&!!missing;
    if(result)return;
-   const missing=i?steel:fire;
+   if(hint.node.active)hint.string='差 '+missing+' 怒';
    const disabled=locked||!!missing;
-   skillTile(g,l,skillX[i]-mid,cy-skillY,i+1,!disabled&&this.power===i+1,
-    disabled,patrol,missing,i?steelDepth:fireDepth,this.t);
+   skillTile(g,l,skillX[i]-mid,cy-skillY,slots[i],!disabled&&this.power===slots[i],
+    disabled,patrol,missing,depth[i],this.t);
   });
  }
  private clearGuide(){
@@ -1064,7 +1207,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   if(q){
    let lastX=art.x,lastY=art.y;
    const ghost={x:b.x,y:b.y,red:b.red,fall:0,rollX:b.rollX,rollY:b.rollY,spin:b.spin,...this.velocity(b)};
-   const copy=this.match.layout.map(p=>({...p}));
+   const copy=this.match.layout.filter(p=>this.power!==Skill.Ghost||p.kind==='puddle').map(p=>({...p}));
    const preview=[ghost];
    const {wind,aim,redMass,blueMass}=this.match;
    const steelMass=this.match.steelMass(ghost.red),heavy=this.power===Skill.Steel?ghost:null;
@@ -1084,7 +1227,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
      bank=true;stop=false;next=dist+35;
     }
     for(const target of this.balls){
-     if(target!==b&&!target.fall&&(ghost.x-target.x)**2+(ghost.y-target.y)**2<=4*R*R){stop=true;break}
+     if(target!==b&&!target.fall&&(this.power!==Skill.Ghost||target.red!==b.red)&&(ghost.x-target.x)**2+(ghost.y-target.y)**2<=4*R*R){stop=true;break}
     }
     dist+=speed(ghost)*tick;
     if(!stop&&dist<next)continue;
@@ -1118,8 +1261,6 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   else this.swish.node.active=false;
   if(this.match.wind)drawCrosswind(g,this.windWord,this.width,this.t-this.noticeTime,this.match.wind,!!this.picked);
   else this.windWord.node.active=false;
-  const ring=(x:number,y:number,r:number,c:Color,w=4)=>{g.strokeColor=c;g.lineWidth=w;g.circle(x-mid,cy-y,r);g.stroke()};
-  const dot=(x:number,y:number,r:number,c:Color)=>{g.fillColor=c;g.circle(x-mid,cy-y,r);g.fill()};
   const white=new Color(255,252,218),gold=new Color(255,216,45),black=new Color(31,19,22);
   const {side,result,skillsLocked:patrol,stage}=this.match;
   this.stageTag.node.active=!!stage&&!result;
@@ -1136,9 +1277,17 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    this.stageTag.string=stage+'/'+chapter.length+'  '+chapter[stage-1].name+'  ·  '+this.progress.lives+' 次机会';
    this.stageTag.color=gold;
   }
+  const age=this.t-this.perkTime;
+  this.perkWord.node.active=!result&&age<1.22;
+  if(this.perkWord.node.active){
+   const scale=1+.12*Math.sin(Math.PI*Math.min(1,age/.22));
+   this.perkWord.node.setScale(scale,scale,1);
+   this.perkWord.node.setPosition(189-mid,cy-236+12*Math.min(1,age*4));
+   this.perkWord.color=this.perkRank>1?gold:white;
+  }
   this.renderStatus(white,gold,black);
   if(!result&&!patrol)for(let i=0;i<2;i++){
-   if(this.match.rage[i]>=rageFull)rageFire(g,(i?1582-this.redShift:90)-mid,cy-61,this.t,48);
+   if(i?this.match.redReady:this.match.rage[i]>=rageFull)rageFire(g,(i?1582-this.redShift:90)-mid,cy-61,this.t,48);
   }
   turnBanner(g,this.banner,this.match,this.height/2,this.t-this.turnTime,this.t-this.noticeTime,
    this.borrowed?null:this.notice,this.picked&&!this.menu.overCancel&&this.match.sweating?Math.round(100*this.charge()):null);
@@ -1147,8 +1296,9 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   if(selected){
    const age=this.t-this.fired,pop=this.cast?Math.sin(Math.PI*Math.min(1,age/.32)):0;
    this.callout.node.setPosition(494,cy-189);
-   this.callout.string=names[selected]+(this.cast?'！':'');
-   this.callout.color=selected===Skill.Fire?new Color(255,176,47):new Color(161,236,255);
+   const named=side&&(this.cast?this.match.special:selected===this.match.signature);
+   this.callout.string=(named?this.match.rival.name+(stage===19?' · '+names[selected]:''):names[selected])+(this.cast?'！':'');
+   this.callout.color=named?rivalInk[stage-11]:skillColors[selected];
    this.callout.node.setScale(1+pop*.3,1+pop*.3,1);
   }
   this.title.node.active=this.summary.node.active=this.replay.node.active=!!result;
@@ -1166,6 +1316,8 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    return;
   }
   if(selected&&!this.menu.overCancel)this.effects(selected);
+  this.skillArt.finish(g,this.t);
+  if(stage===15||stage===20)this.skillArt.awaken(g,stage===20,this.t-this.awakening,this.match.phase===3);
   this.renderGuide();
   // Small inked accent strokes stay outside the firing lane.
   const accent=(x:number,y:number,a:number,len:number)=>{
@@ -1191,52 +1343,68 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    }
   }
   drawDeskImpact(g,this.bang,this.bumpSide,this.t-this.bumpTime);
-  const age=this.t-this.hit;
-  const strong=this.intensity>.55;
-  this.burst.node.active=strong&&age<.34;
-  if(!strong&&age<.18){
-   ring(this.hx,this.hy,(6+age*125)*(.65+this.intensity),new Color(255,251,202,225*(1-age/.18)),3);
-  }
-  if(strong&&age<.34){
-   let x=this.hx,y=this.hy,s=this.intensity*Math.min(1,age*40+.3,(.34-age)*8);
-   const star=(r:number,c:Color)=>{
-    g.fillColor=c;
-    for(let i=0;i<22;i++){let a=i*Math.PI/11,q=r*s*(i%2?.49:1+.2*Math.sin(3*i)),u=x-mid+q*Math.cos(a),v=cy-y+q*Math.sin(a);
-     if(i)g.lineTo(u,v);else g.moveTo(u,v)}
-    g.close();g.fill()
-   };
-   star(64,black);star(55,gold);star(37,white);
-   this.burst.string=this.t-this.impactTime<.34?(this.skill===Skill.Fire?'轰!':'铛!'):'砰!';this.burst.node.setPosition(x-mid+42,cy-y+95+age*145);this.burst.node.setScale(s,s,1);
-   for(let i=0;i<5;i++)dot(x+Math.cos(i*2)*(65+age*135),y+Math.sin(i*2)*(58+age*125),6*s,white)
-  }
+  drawStrike(g,this.burst,this.strike,!this.materialHit);
  }
  // Keep the left spectator behind the freezer, including the loan release point.
  private spectatorOffset(i:number){
   if(this.menu.venue==='shop'&&i===0)return -64;
   return this.menu.venue==='yard'||this.menu.venue==='court'?110-i*17:0;
  }
+ private homeRoot:Node;
+ private homeBackdrop:Node;
+ private homeMaterials:Material[]=[];
+ private homeLayers:Node[]=[];
+ private createCover(backdrop:Texture2D,art:Texture2D){
+  this.homeRoot=new Node('After school');this.homeRoot.parent=this.root;
+  const paint=this.material(backdrop),print=this.material(art);
+  this.homeMaterials.push(paint,print);
+  this.homeBackdrop=this.plane('After-school classroom',paint,mid,cy);
+  this.homeBackdrop.parent=this.homeRoot;
+  this.homeLayers=homePieces.map(({key,x,y,path})=>{
+   const p:number[]=Array.from(path),positions:number[]=[];
+   for(let i=0;i<p.length;i+=2)positions.push(p[i]-x,y-p[i+1],0);
+   const layer=this.mesh(key,print,positions,p.map((v,i)=>v/(i%2?H:W)),cut(p));
+   layer.parent=this.homeRoot;
+   return layer;
+  });
+ }
  private cover(){
-  const t=this.menu.homeTime;
-  const intro=this.menu.modal==='intro';
-  this.rivalSlot=intro?this.progress.opponentSlot:seniorSlot;
-  if(intro){
-   this.coverActors[0]({pose:Pose.Idle,x:-2500-this.extra,y:0,angle:0});
-   const entrance=challenger(1,t,this.extra);
-   this.coverActors[1]({pose:this.progress.special&&this.progress.stage!==20?Pose.Windup:Pose.Idle,
-    x:-104+entrance.x,y:-27+entrance.y,angle:entrance.angle});
-  }else this.coverActors.forEach((draw,i)=>draw(challenger(i,t,this.extra)));
-  const spots=[[267,718,79],[164,792,38],[334,814,26],[1405,718,79],[1508,792,38],[1338,814,26]];
-  for(let i=0;i<6;i++){
-   const b=this.balls[i], [x,y,r]=spots[i];
-   b.ball.active=b.shade.active=!intro;
+  const t=this.menu.homeTime,show=this.menu.onCover;
+  this.homeRoot.active=show;
+  for(const n of this.portraits)n.active=!show;
+  for(const b of this.balls)b.ball.active=b.shade.active=show;
+  if(!show){
+   const intro=this.menu.modal==='intro';
+   this.rivalSlot=intro?this.progress.opponentSlot:seniorSlot;
+   if(intro){
+    this.coverActors[0]({pose:Pose.Idle,x:-2500-this.extra,y:0,angle:0});
+    const entrance=challenger(1,t,this.extra);
+    this.coverActors[1]({pose:this.progress.special&&this.progress.stage!==20?Pose.Windup:Pose.Idle,
+     x:-104+entrance.x,y:-27+entrance.y,angle:entrance.angle});
+   }else this.coverActors.forEach((draw,i)=>draw(challenger(i,t,this.extra)));
+   return;
+  }
+  const w=this.width||W,h=this.height||H;
+  // The camera pushes in with the flick, leaving the action controls stationary.
+  const zoom=homeZoom(t,w,h);
+  this.place(this.homeBackdrop,mid,cy,685,zoom);
+  for(let i=0;i<this.homeLayers.length;i++){
+   const key=homePieces[i].key,layer=this.homeLayers[i];
+   const pose=homePose(key,t,this.menu.depth(key),w);
+   this.place(layer,pose.x,pose.y,300+i,pose.scale);
+   layer.angle=pose.angle;
+  }
+  for(const b of this.balls){
+   const {x,y,r,floor,angle}=homeBall(!!b.red,t,w,h,this.menu.flickTime);
    if(!b.red)b.glass.setDesign(this.progress.equipped);
-   b.glass.showcase(t,i);
+   b.glass.showcase(t,b.red);
    const size=r*490/(R*F);
    b.ball.setPosition((x-mid)*490/F,(cy-y)*490/F,-490);
    b.ball.setScale(size,size,size);
-   b.ball.setRotationFromEuler(0,Math.sin(t*.8+i)*28,(i%3)*137.5);
-   this.place(b.shade,x,y+r*.89,534,r/R);
-   b.shade.setScale(r*534/(R*F),.48*r*534/(R*F),1);
+   b.ball.setRotationFromEuler(0,Math.sin(t*.8+b.red)*24,angle+(!b.red&&this.progress.equipped==='cat'?34:0));
+   const shadowScale=r*570/(R*F);
+   b.shade.setPosition((x-mid)*570/F,(cy-floor+r*.1)*570/F,-570);
+   b.shade.setScale(shadowScale,.43*shadowScale,1);
   }
  }
  private giveBall(spot:NonNullable<ReturnType<typeof loanSpot>>,support=false){
@@ -1289,6 +1457,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   const a=this.table.angle*Math.PI/180;
   const shift=new Vec4(dx,Math.abs(dx)*.32,Math.cos(a),Math.sin(a));
   for(const b of this.pool)if(!b.red)b.glass.mat.setProperty('tablePose',shift);
+  for(const b of this.satellites)b.glass.mat.setProperty('tablePose',shift);
   if(this.menu.venue==='court'){
    this.sports.setProperty('shift',shift);
    this.sportsShadow.setProperty('shift',shift);
@@ -1328,7 +1497,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
  }
  private afterShot(newRound:boolean){
   if(this.match.result)return;
-  const help=this.events.teammate(this.balls,this.match.layout);
+  const help=this.events.teammate(this.balls,this.match.layout,this.match.redLosses);
   if(help)this.giveBall(help,true);
   else if(newRound){
    const id=this.events.draw(this.match.round,this.balls,this.match.layout);
@@ -1339,6 +1508,26 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   this.g.clear();
   for(const n of this.arenaUI)n.active=false;
   this.menu.showEnding(new Map(this.rivalSheets).set(0,this.faces));
+ }
+ private endCloseUp(show=true){
+  if(!this.closeUp)return;
+  this.closeUp=null;this.lens.node.setRotationFromEuler(0,0,0);
+  this.lens.fov=360/Math.PI*Math.atan(this.height*.5/F);
+  this.menu.setCinematic(false);this.statusKey='';this.g.clear();
+  for(const n of this.arenaUI)n.active=show;
+ }
+ private filmDrop(){
+  const {ball,age}=this.closeUp;
+  const {focus}=closeUpBeat(age),zoom=1+.54*focus;
+  const p=ball.ball.worldPosition;
+  // Pivot about the eye. Limit the pan to the newly cropped part of the backdrop.
+  const limit=(span:number)=>Math.atan(span/(2*F))-Math.atan(span/(2*F*zoom));
+  const steer=(offset:number,span:number)=>limit(span)*Math.max(-1,Math.min(1,-offset*F/(p.z*span*.32)));
+  const degrees=180/Math.PI;
+  this.lens.node.setRotationFromEuler(.94*degrees*steer(p.y,this.height),-.90*degrees*steer(p.x,this.width),0);
+  this.lens.fov=360/Math.PI*Math.atan(this.height*.5/(F*zoom));
+  const v=this.lens.node.inverseTransformPoint(this.axis,p);
+  drawCloseUp(this.g,this.width,this.height,-F*zoom*v.x/v.z,-F*zoom*v.y/v.z,age,focus,!ball.red);
  }
  private playFlyIn(){
   const shot=flyIn(Math.min(1,this.duelTime/sweepTime)*faceOffDuration,this.focusX);
@@ -1376,13 +1565,24 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    return;
   }
   // Stretch real time for the fall, keeping the physics step and all forces unchanged.
-  let shake=0;
-  if(this.slow>0){
+  dt=this.strike.advance(dt);
+  let shake=this.strike.kick;
+  if(this.cast?.red&&this.match.ultimate){
+   const time=this.t-this.fired;
+   shake+=9*Math.sin(time*95)*Math.exp(-time*6);
+  }
+  if(this.closeUp){
+   this.closeUp.age+=dt;
+   dt*=closeUpBeat(this.closeUp.age,this.closeUp.travel).speed;
+   // Keep the HUD off until the ball disappears, avoiding a flash before the win panel.
+   if(this.closeUp.age>=closeUpDuration&&this.closeUp.ball.fall>=.42)this.endCloseUp();
+  }else if(this.slow>0){
    const age=.44-this.slow;
    this.slow=Math.max(0,this.slow-dt);
    shake=11*Math.sin(age*108)*Math.exp(-age*11);
    dt*=.32+.68*Math.max(0,1-this.slow/.16)**2;
   }
+  this.clearLights();
   this.t+=dt;
   if(this.menu.venue==='court'){
    this.water.w=this.t;this.sports.setProperty('water',this.water);
@@ -1397,9 +1597,21 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   const drift=this.match.wind&&this.duelTime<0&&!this.borrowed&&!this.wiping;
   while(this.remainder>=tick){
    if(this.moving&&this.remainder<2*tick)this.rememberStep();
+   const filming=!!this.closeUp;
    if(this.moving||drift)this.step();
    this.remainder-=tick;
+   if(!filming&&this.closeUp){
+    // Start tracking at the rim even if a long frame would otherwise run past it.
+    this.previous.clear();
+    this.remainder*=closeUpBeat(0,this.closeUp.travel).speed;
+   }
+   if(this.strike.paused){
+    // Hold the exact collision pose, even on frames spanning several solver ticks.
+    this.previous.clear();
+    this.remainder=this.strike.advance(this.remainder);
+   }
   }
+  if(this.closeUp&&(!this.moving||!this.balls.some(b=>!b.fall)))this.endCloseUp();
   if(!this.moving&&this.previous.size)this.previous.clear();
   // Wind and sweat can change the pose and pull sound even with a still finger.
   if(this.touch!==-1&&this.picked&&!this.menu.overCancel&&(drift||this.match.sweating))this.trackAim(this.picked);
@@ -1423,20 +1635,28 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    this.cast=null;this.skill=0;this.match.settle(this.balls,shot);
    if(shot){
     this.gainTime=this.t;
+    if(this.match.lastFuelGain)this.perk('无限火力 · 怒气 +'+this.match.lastFuelGain,4);
     if(!striker)this.progress.recordShot(this.match.lastDrops);
     const passive=characters[this.match.character].skill;
     if(this.match.repeated){
-     this.notice=striker?['跳绳连击','对手再出手一次']:[characters[this.match.character].bonus.again?passive:'再来一杆','连续击落，继续出手'];
+     this.notice=striker?[this.match.stage===15?'最后冲刺':'跳绳连击','对手再出手一次']:[characters[this.match.character].bonus.again?passive:'再来一杆','连续击落，继续出手'];
      this.noticeTime=this.t;
     }else if(this.match.lastStreakGain){
      this.notice=[passive,'连续命中 · 怒气 +'+this.match.lastStreakGain];this.noticeTime=this.t;
     }
-    highlight=this.match.highlights.length>0;
+    highlight=this.match.highlights.length>0&&this.match.result!=='draw';
     if(!this.match.result&&this.t>=this.speechUntil){
      const left=this.balls.filter(b=>b.red&&!b.fall).length;
-     const line=this.talk.react(this.rivalSlot,this.t,!!striker,this.match.lastDrops,left,this.match.rage[1]>=rageFull);
+     const line=this.talk.react(this.rivalSlot,this.t,!!striker,this.match.lastDrops,left,this.match.redReady);
      if(line){this.speechUntil=this.t+1.72;this.speech.string=line}
     }
+   }
+   if(this.match.phaseNotice&&!this.match.result){
+    this.awakening=this.t;
+    this.notice=[this.match.phaseNotice,this.match.stage===15?'满怒 · 追加一杆':this.match.phase===3?'护盾 · 每回合满怒':'满怒 · 技能消耗 60'];
+    this.noticeTime=this.t;
+    this.speech.string=this.match.stage===15?'热身结束，认真了！':this.match.phase===3?'赌上孩子王的名号！':'该拿出真本事了！';
+    this.speechUntil=this.t+1.65;
    }
    if(patrol&&!this.match.patrolling){
     this.acting.leave(this.t);this.sound.patrol(false);
@@ -1489,7 +1709,14 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    b.ball.setScale(size,size,size);
    b.flash=Math.max(0,b.flash-dt*6);
    const drift=this.match.wind?b.drift:0;
-   b.glass.roll(dt,b.rollX+drift,b.rollY,loan?12:b.spin,b.flash,b===this.cast?this.skill:b===this.picked?this.power:0);
+   let active=b===this.cast?this.skill:b===this.picked?this.power:Skill.Normal;
+   // Leave the glass visible under the custom crest instead of the fire shader.
+   if(b.red&&active===Skill.Fire&&this.match.stage!==15&&this.match.stage!==19&&
+      (this.cast?this.match.special:active===this.match.signature))active=Skill.Normal;
+   if(active===Skill.Steel)this.reflectNearest(b);
+   b.glass.roll(dt,b.rollX+drift,b.rollY,loan?12:b.spin,b.flash,active);
+   const dye=active===Skill.Split?9:active===Skill.Steel||b.red?0:rewardDesign(this.progress.equipped);
+   if(b.light.y!==dye){b.light.y=dye;b.shadow.setProperty('params',b.light)}
    const gy=-.6*point.y+.8*(point.z+D);
    if(loan)b.shade.active=age>=releaseAt&&gy>-442;
    // Project along the desk normal. A small lift keeps the quad above the wood.
@@ -1509,6 +1736,23 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    const v=speed(b);
    if(!b.fall)fastest=Math.max(fastest,v);
   }
+  for(const s of this.satellites){
+   const b=s.body;
+   s.ball.active=s.shade.active=!!b;
+   if(!b)continue;
+   const alpha=this.remainder/tick,x=s.x+(b.x-s.x)*alpha,y=s.y+(b.y-s.y)*alpha;
+   // Grow out of the main sphere as the real paths diverge. A soft
+   // launch must not produce two full-size overlapping marbles.
+   const separation=Math.hypot(x-this.cast.x,y-this.cast.y);
+   const u=Math.min(1,separation/(R*1.6));
+   const size=.6*Math.max(.002,u*u*(3-2*u));
+   s.ball.setPosition(world(x,y,R*size));s.ball.setScale(size,size,size);
+   s.ball.setRotation(Quat.slerp(this.delta,s.old,s.rotation,alpha));
+   s.shade.setPosition(world(x,y,1.2));s.shade.setScale(size,size,1);
+   const rot=s.ball.rotation;
+   s.shadow.setProperty('params',s.light.set(2,9,1-2*(rot.y*rot.y+rot.z*rot.z),
+    -1.2*(rot.x*rot.y+rot.z*rot.w)+1.6*(rot.x*rot.z-rot.y*rot.w)));
+  }
   if(!highlight)this.sound.update(this.t,fastest);
   this.acting.followAim(dt);
   for(let side=0;side<2;side++){
@@ -1522,7 +1766,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    if(!side && motion.pose===Pose.Flick)motion.y-=18;
    if(side)this.actors[side](motion);
    else this.actors[side]({...motion,y:motion.y+(this.height-H)/2});
-   const furious=this.match.rage[side]>=rageFull&&!this.match.result&&!this.match.skillsLocked;
+   const furious=(side?this.match.redReady:this.match.rage[side]>=rageFull)&&!this.match.result&&!this.match.skillsLocked;
    this.actors[side+2]({pose:furious&&motion.pose===Pose.Idle?Pose.Windup:motion.pose,x:side?-this.redShift:0,y:motion.y*.06,angle:motion.angle*.25});
   }
   this.audience.forEach((draw,i)=>{
@@ -1545,6 +1789,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    this.turnTime=this.t;
    this.menu.setCinematic(false);
    for(const n of this.arenaUI)n.active=true;
+   if(this.match.boosts.start&&![14,19].includes(this.match.stage))this.perk('开门红 · 怒气 +50');
    if(this.match.playerCard){
     this.notice=['幸运抽卡',this.match.playerCard];this.noticeTime=this.t;
    }
@@ -1556,6 +1801,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
     this.sound.patrol(true);
    }
   }
+  if(this.closeUp){this.filmDrop();return}
   if(highlight&&this.match.result){
    this.g.clear();
    for(const n of this.arenaUI)n.active=false;
