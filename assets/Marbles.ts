@@ -1,3 +1,4 @@
+import {Sidelines} from './Spectators';
 import {Light,SkillArt,rivalInk} from './SkillArt';
 import {Strike,closeUpBeat,closeUpDuration} from './Strike';
 import {drawStrike,drawCloseUp} from './StrikeArt';
@@ -10,7 +11,7 @@ import {loadBacks,loadPortraits,loadCast,loadScenery,venueBundle} from './Chapte
 import {Glass,CoreMeshes,rewardDesign} from './Glass';
 import {Progression,seniorSlot,chapter,chapters,chapterIndex} from './Progression';
 import {FaceOff} from './FaceOff';
-import {skillColors,marbleCount,skillTile,skillX,skillY} from './ComicControls';
+import {skillColors,marbleCount,skillTile,readySkill,skillX,skillY} from './ComicControls';
 import {turnBanner,Notice} from './TurnBanner';
 import {finish} from './Finish';
 import {drawSweep} from './Sweep';
@@ -29,7 +30,7 @@ import {insetBall,toss,Match,Planner,Skill,names,maxSpeed,rageFull} from './Matc
 import { _decorator, game, Game, Component, Quat, Node, Camera, Rect, MeshRenderer, Material, EffectAsset, resources,
  Texture2D, primitives, utils, Vec3, Vec4, Layers, view, ResolutionPolicy, Graphics, Color, UITransform, Label, input, Input, EventTouch, sys } from 'cc';
 declare const wx: {getMenuButtonBoundingClientRect?:()=>{left:number},getWindowInfo?:()=>{windowWidth:number}};
-import {Acting,Motion,Pose,duelDuration,duelBeat,sweepTime,challenger,flyIn,faceOffDuration} from './Acting';
+import {Acting,gesture,celebrate,Motion,Pose,duelDuration,duelBeat,sweepTime,challenger,flyIn,faceOffDuration} from './Acting';
 import {Venue,Body,advance,inPuddle,resolve,opening,maxTeam,deskDepth,slide,movingProps,bookColor,Prop,R,tick,speed} from './Dynamics';
 const {ccclass}=_decorator;
 const W=1672,H=941,F=1310,D=deskDepth,mid=W/2,cy=H/2;
@@ -130,6 +131,7 @@ export class Marbles extends Component{
  private rivalSlot:number=seniorSlot;
  private rivalSheets=new Map<number,Texture2D>();
  private actors:((m:Motion)=>void)[]=[];
+ private sidelines:Sidelines;
  private audience:((m:Motion)=>void)[]=[];
  private redShift=0;
  private startX=0;private startY=0;private remainder=0;
@@ -508,6 +510,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   const run=this.progress,stage=run.active&&!home?run.stage:0;
   this.talk=new RivalTalk();this.slow=0;this.slowed=false;this.speechUntil=0;this.swept=[];
   this.rivalSlot=stage||seniorSlot;
+  this.sidelines=new Sidelines(this.menu.venue,this.t,stage);
   if(stage)this.preloadNextChapter();
   // A resumed final can lack the middle chapters. Never block the match on the group photo.
   if(stage===chapter.length)for(let i=1;i<chapters.length-1;i++)
@@ -523,7 +526,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   for(const b of this.satellites){b.body=null;b.ball.active=b.shade.active=false}
   this.clearLights();this.skillArt.reset();this.zapTime=-10;
   this.cast=null;this.skill=0;this.fired=this.impactTime=-10;
-  this.acting=new Acting();this.remainder=0;this.moving=false;
+  this.acting=new Acting(home?0:run.character,this.rivalSlot);this.remainder=0;this.moving=false;
   this.touch=-1;this.heavy=null;this.events.friendly=this.progress.active?this.progress.friendly:0;this.duel=home?null:toss();
   this.match=new Match(this.duel?.first,stage?{...run.levels}:{},stage?run.level.accuracy:.078,stage,Math.random,home?0:run.character,[...run.loadout]);
   this.events.reset(this.menu.venue!=='classroom',stage,!!this.match.boosts.support);
@@ -961,6 +964,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   const opponent=!!other&&other.red!==victim.red&&!this.disturbance&&!this.closeUp;
   if(this.strike.contact(v,opponent,!other,p.x-mid,cy-p.y,angle,word)){
    this.materialHit=skill===Skill.Steel||skill===Skill.Split;
+   if(opponent&&v>600)this.sidelines.hit(this.t);
    if(other)this.acting.impact(victim.red,this.t,v,p.x);
   }
  };
@@ -1013,6 +1017,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    if(!out&&b.fall&&!this.rescue(b)){
     const bonus=this.match.lost(b.red);
     if(bonus)this.perk('不甘示弱 · 怒气 +'+bonus,3);
+    if(!this.disturbance)this.sidelines.drop(this.t);
     dropped=true;this.sound.drop(this.t);this.acting.drop(b.red,this.t,b.x);
     if(!idle&&!this.disturbance&&this.match.finalStrike(b,this.balls)){
      const p=screen(world(b.x,b.y,R));
@@ -1141,6 +1146,9 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   const depth=slots.map((_,i)=>this.menu.depth('slot'+i));
   const key=[blue,red,this.redShift,side,result,patrol,locked,rage[0],rage[1],lastGain[0],lastGain[1],
    showGain,...slots,...needed,...depth,this.power].join('|');
+  if(!locked&&!result)for(let i=0;i<slots.length;i++){
+   if(!needed[i]&&slots[i]!==this.power)readySkill(this.g,skillX[i]-mid,cy-skillY,depth[i],this.t);
+  }
   if(key===this.statusKey&&(!this.power||locked))return;
   this.statusKey=key;
   const g=this.status;g.clear();
@@ -1265,15 +1273,30 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   const white=new Color(255,252,218),gold=new Color(255,216,45),black=new Color(31,19,22);
   const {side,result,skillsLocked:patrol,stage}=this.match;
   this.stageTag.node.active=!!stage&&!result;
-  this.speech.node.active=!result&&this.menu.modal!=='comic'&&this.t<this.speechUntil;
-  const bubble=()=>{
-   const x=1155-mid,y=cy-206;
-   g.fillColor=black;g.roundRect(x-202,y-35,404,70,22);g.fill();
-   g.fillColor=white;g.roundRect(x-197,y-30,394,60,19);g.fill();
-   g.moveTo(x-185,y+13);g.lineTo(x-226,y+20);g.lineTo(x-191,y-12);g.fill();
-   this.speech.color=black;this.speech.node.setPosition(x,y);
+  const rivalSpeaking=this.t<this.speechUntil;
+  const quiet=!!result||!!this.menu.modal||!!this.borrowed||this.disturbance||this.match.patrolling||
+   this.wiping||!!this.power||!!this.skill||this.t-this.perkTime<1.22;
+  const crowd=this.sidelines;
+  crowd.update(this.t,quiet||rivalSpeaking);
+  const i=crowd.speaker;
+  this.speech.node.active=!result&&this.menu.modal!=='comic'&&(rivalSpeaking||i>=0);
+  if(this.speech.node.active){
+   const fan=i>=0;
+   const head=fan?lenders[i].x+this.spectatorOffset(i):838;
+   if(fan)this.speech.string=crowd.line;
+   const half=fan?Math.max(65,14*this.speech.string.length+18):202;
+   const x=(fan?Math.max(366+half,Math.min(head,1250-half)):1155)-mid;
+   const y=cy-(fan?144:206),h=fan?24:35;
+   g.fillColor=black;g.roundRect(x-half,y-h,2*half,2*h,17);g.fill();
+   g.fillColor=fan?gold:white;g.roundRect(x-half+4,y-h+4,2*half-8,2*h-8,14);g.fill();
+   if(fan){
+    const tail=Math.max(x-half+18,Math.min(x+half-18,head-mid));
+    g.moveTo(tail-12,y-h+6);g.lineTo(head-mid,y-h-16);g.lineTo(tail+12,y-h+6);
+   }else{
+    g.moveTo(x-185,y+13);g.lineTo(x-226,y+20);g.lineTo(x-191,y-12);
+   }
+   g.fill();this.speech.color=black;this.speech.node.setPosition(x,y);
   }
-  if(this.speech.node.active&&!result)bubble();
   if(stage&&!result){
    this.stageTag.string=stage+'/'+chapter.length+'  '+chapter[stage-1].name+'  ·  '+this.progress.lives+' 次机会';
    this.stageTag.color=gold;
@@ -1380,7 +1403,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    this.rivalSlot=intro?this.progress.opponentSlot:seniorSlot;
    if(intro){
     this.coverActors[0]({pose:Pose.Idle,x:-2500-this.extra,y:0,angle:0});
-    const entrance=challenger(1,t,this.extra);
+    const entrance=gesture(challenger(1,t,this.extra),this.rivalSlot,Math.max(0,t-.58));
     this.coverActors[1]({pose:this.progress.special&&this.progress.stage!==20?Pose.Windup:Pose.Idle,
      x:-104+entrance.x,y:-27+entrance.y,angle:entrance.angle});
    }else this.coverActors.forEach((draw,i)=>draw(challenger(i,t,this.extra)));
@@ -1759,11 +1782,11 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   if(!highlight)this.sound.update(this.t,fastest);
   this.acting.followAim(dt);
   for(let side=0;side<2;side++){
-   const motion=this.wiping?wipingPlayer(this.t-this.noticeTime,side):this.acting.player(side,this.t);
+   let motion=this.wiping?wipingPlayer(this.t-this.noticeTime,side):this.acting.player(side,this.t);
    if(this.match.result){
     const won=this.match.result===(side?'red':'blue');
     motion.pose=this.match.result==='draw'?Pose.Worry:won?Pose.Cheer:Pose.Loss;
-    if(won)motion.y-=Math.abs(Math.sin((this.t-this.turnTime)*5))*16;
+    if(won)motion=celebrate({pose:Pose.Cheer,x:0,y:0,angle:0},side?this.rivalSlot:this.match.character,this.t-this.turnTime);
    }
    // Keep the throwing hand clear of the near screen edge.
    if(!side && motion.pose===Pose.Flick)motion.y-=18;

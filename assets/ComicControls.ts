@@ -98,6 +98,17 @@ function tileCaption(cut:Brush['cut'],accent:Color){
  cut(accent,-66,-56,-65,-50,49,-57,44,-62);
 }
 
+// Draw on the animated layer, leaving the scoreboard and skill artwork cached.
+export function readySkill(g:Graphics,x:number,y:number,press:number,t:number){
+ const k=1-.12*press,pulse=.5+.5*Math.sin(t*4);
+ const {cut}=brush(g,x,y-6*press,k,k);
+ const line=new Color(92,236,255,100+Math.round(155*pulse));
+ cut(line,-76,-62,-82,-65,-58,59,-41,78,76,69,74,62,-39,70,-54,54);
+ cut(line,69,64,77,69,57,-20,51,-22);
+ const r=7+7*pulse;
+ cut(paper,53,60+r*1.45,56,63,53+r,60,56,57,53,60-r*1.45,50,57,53-r,60,50,63);
+}
+
 export function skillTile(g:Graphics,label:Label,x:number,y:number,skill:Skill,selected:boolean,
  disabled:boolean,patrol:boolean,missing:number,press:number,t:number){
  const fire=skill===Skill.Fire,accent=skillColors[skill];
@@ -112,6 +123,10 @@ export function skillTile(g:Graphics,label:Label,x:number,y:number,skill:Skill,s
  tileFrame(cut,dot,fire?ruby:blue,selected);
  skillIcon(g,x,y,k,skill);
  if(disabled)cut(dim,...frame);
+ if(selected){
+  dot(ink,48,57,26);dot(gold,48,57,21);
+  cut(ink,33,56,39,62,45,55,57,69,64,63,45,43);
+ }
  tileCaption(cut,selected?gold:accent);
  label.string=patrol?'禁用':names[skill];
  label.color=patrol?new Color(255,114,100):missing||selected?gold:disabled?gray:paper;

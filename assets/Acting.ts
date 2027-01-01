@@ -5,7 +5,60 @@ export enum Fan { Watch, Lean, Gasp, Jump }
 const sat=(x:number)=>Math.max(0,Math.min(1,x));
 const pulse=(x:number)=>Math.sin(Math.PI*sat(x));
 export type Motion={pose:number,x:number,y:number,angle:number};
+
+// Slot order follows Characters.ts. Each beat returns to the resting position.
+// Positive y moves down. Rotation is around the shoulder pivot in Marbles.cel.
+type Beat=[start:number,duration:number,x:number,y:number,tilt:number];
+type Style=[period:number,first:Beat,second:Beat,chargeTilt:number,followThrough:number,hop:number];
+const styles:Style[]=[
+    [3.2,[0,.42,0,6,-2],[.42,.54,0,-8,3],4,10,20], // 蓝发带 蹲身振作
+    [3.7,[0,.65,-8,8,5],[.68,.46,5,-3,-3],-4,-8,13], // 小胖 低头找口袋
+    [4.1,[0,1.2,0,8,-3],[.3,.75,12,0,-2],-2,2,6], // 眼镜仔 侧头看线
+    [3.3,[0,.54,-10,-4,5],[.55,.58,10,-4,-5],5,-14,18], // 小花 左右探身
+    [2.8,[0,.32,9,-8,-6],[.33,.4,-5,-12,5],-6,16,24], // 阿强 歪头蹦
+    [4.6,[0,1.55,-6,-6,4],[1,.48,0,4,-2],3,-4,9], // 学长 仰头轻点
+    [2.4,[0,.26,0,-9,4],[.29,.34,0,-13,-4],7,8,25], // 辣条小王子 烫得直跳
+    [3.1,[0,.78,13,-4,-6],[.78,.32,-9,-6,4],-5,19,14], // 汽水妹 急转回弹
+    [3.9,[0,.84,3,9,4],[.85,.36,0,-10,-3],4,-7,17], // 集卡少年 低头再抬头
+    [4.8,[0,1.35,0,6,0],[.52,.72,4,0,-2],-1,0,4], // 胖虎 沉肩站稳
+    [4.3,[0,.95,0,-5,-4],[.96,.38,0,8,2],-5,3,8], // 老板家的儿子 重重点头
+    [3,[0,.72,-13,3,6],[.72,.38,10,-10,-6],6,20,21], // 足球小子 后撤摆身
+    [2.1,[0,.36,0,-14,1],[.37,.36,0,-14,-1],2,-3,27], // 跳绳女孩 双跳
+    [2.9,[0,1,5,7,-4],[.6,.36,9,-2,-2],-7,17,12], // 短跑健将 压低抢跑
+    [3.4,[0,.65,-11,5,3],[.65,.78,11,5,-3],-3,-16,23], // 篮球队长 横移卡位
+    [3.6,[0,.38,0,-7,0],[.62,.38,0,6,0],1,1,19], // 体育委员 立正点头
+    [2.7,[0,.3,8,4,-4],[.34,.28,12,3,-5],-4,13,11], // 二狗 连探两下
+    [3.5,[0,.9,-7,-3,7],[.9,.46,6,-5,-6],6,-17,16], // 小芳 甩辫回身
+    [4,[0,1.4,12,0,-5],[.35,.7,0,-8,3],-6,-20,10], // 放牛娃 绕弧
+    [2,[0,.32,-4,5,4],[.5,.32,4,5,-4],3,12,15], // 表哥 踩拍点头
+    [5,[0,1.8,7,-4,-4],[.55,.6,-3,2,3],-2,-6,5], // 孩子王 慢摆轻摇
+];
+
+export function gesture(m:Motion,slot:number,t:number,gain=1){
+    const [period,a,b]=styles[slot];
+    const phase=t%period;
+    for(const beat of [a,b]){
+        const [start,length,x,y,angle]=beat;
+        if(phase<start||phase>=start+length)continue;
+        const k=gain*pulse((phase-start)/length)**2;
+        m.x+=x*k;m.y+=y*k;m.angle+=angle*k;
+    }
+    return m;
+}
+
+export function celebrate(m:Motion,slot:number,age:number){
+    const [period,,,tilt,drift,hop]=styles[slot];
+    const cycle=.35+period*.16;
+    const phase=age%cycle/cycle;
+    const jump=pulse(phase/.58)+(slot===12?.9:.32)*pulse((phase-.58)/.42);
+    m.y-=hop*jump;
+    m.x+=drift*.55*jump;
+    m.angle+=tilt*jump;
+    return m;
+}
+
 export class Acting {
+    constructor(private blue=0,private red=5){}
     private skill=Skill.Normal;
     private aim=-1;
     private side=-1;
@@ -74,6 +127,8 @@ export class Acting {
         const dt=t-this.fired,hit=t-this.struck,loss=t-this.out;
         let pose=Pose.Idle,x=0,y=2*Math.sin(t*3+side),angle=Math.sin(t*2+side);
         const me=this.aim===side;
+        const slot=side?this.red:this.blue;
+        const [period,,,tilt,drift,hop]=styles[slot];
         if(t<this.departure+.55){
             const age=t-this.arrival-side*.09,exit=t-this.departure;
             const jump=pulse(age/.31),duck=sat((age-.24)/.29)*(1-sat(exit/.34));
@@ -92,6 +147,7 @@ export class Acting {
             x=(this.bearing*(me?46:23)+(me?-p*17:p*5))*r+shake;
             y+=(me?7+11*p:-8*p)*r;
             angle+=r*(me?6*p:-4*p)+shake*.5;
+            if(me){angle+=tilt*p*r;y+=(15-hop)*p*r*.5}
             if(me&&this.skill===Skill.Fire){
                 angle+=p*r*(8+2*Math.sin(t*24));x-=p*r*12;
             }else if(me&&this.skill===Skill.Steel){
@@ -100,10 +156,11 @@ export class Acting {
         }else if(loss<1.45){
             const lost=!!(this.lost & (1<<side));
             pose=loss<.16?Pose.Flinch:lost?Pose.Loss:Pose.Cheer;
-            const kick=pulse(loss/.31), jump=pulse((loss-.12)/.44)+.66*pulse((loss-.63)/.38);
-            y+=lost?(-25*kick+11*pulse((loss-.22)/1.2)):-22*jump;
-            angle+=lost?8*kick*this.direction+4*Math.sin(loss*19):6*jump;
-            x+=lost?Math.sin(loss*36)*6*(1-loss/1.45):jump*6;
+            if(!lost)return celebrate({pose,x,y,angle},slot,Math.max(0,loss-.16));
+            const kick=pulse(loss/.31);
+            y+=-25*kick+11*pulse((loss-.22)/1.2);
+            angle+=8*kick*this.direction+tilt*Math.sin(loss*19)*(1-loss/1.45);
+            x+=Math.sin(loss*36)*6*(1-loss/1.45);
         }else if(this.skill&&dt<.32){
             const fire=this.skill===Skill.Fire,attack=this.side===side;
             const snap=pulse(dt/(fire?.22:.31)),kick=pulse((dt-.12)/.20);
@@ -128,7 +185,17 @@ export class Acting {
             y-=recoil*(this.victim===side?18:6);
             angle+=recoil*this.direction*9;
         }
-        return {pose,x,y,angle};
+        if(pose===Pose.Flick){
+            const snap=pulse(dt/.22);
+            x+=drift*snap;angle-=tilt*snap;y+=(15-hop)*snap;
+        }
+        const m={pose,x,y,angle};
+        if(pose!==Pose.Idle)return m;
+        const clock=t+side*period*.43;
+        // Briefly study the table between turns, without showing a fake windup.
+        if((slot===2||slot===13||slot===16)&&clock%period>.16&&clock%period<styles[slot][1][1]+.18)
+            m.pose=Pose.Sight;
+        return gesture(m,slot,clock);
     }
     fan(i:number,t:number):Motion {
         const delay=[.08,.14,.0,.21][i],hit=t-this.struck-delay,out=t-this.out-delay;

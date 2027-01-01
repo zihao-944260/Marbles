@@ -140,4 +140,29 @@ p.selectCharacter(2);
 check(p.upgradePreview(card('aim'))==='980 → 1230','include stackable aim passive');
 p.selectCharacter(9);
 check(p.upgradePreview(card('defense'))==='30% → 42%','include passive guard');
+
+const badgeData:Record<string,string>={};
+const badgeStore={getItem:(k:string)=>badgeData[k],setItem:(k:string,v:string)=>{badgeData[k]=v}};
+let run=new Progression(badgeStore);
+run.start();
+for(let win=1;win<=6;win++){
+ run.finish('blue',()=>.25);
+ run.choose(run.offers[0]);
+}
+run=new Progression(badgeStore);
+check(run.unreadClassmates.join()==='1,2,3,4,5,6'&&run.unreadMarbles.join()==='cyclone','unlocks persist');
+run.readPage(0);
+run=new Progression(badgeStore);
+check(run.unreadClassmates.join()==='6'&&run.unreadMarbles.length===1,'only viewed chapter cleared');
+run.readCollection();run.start();
+for(let win=1;win<=5;win++){run.finish('blue');run.choose(run.offers[0])}
+run=new Progression(badgeStore);
+check(run.unreadClassmates.join()==='6'&&!run.unreadMarbles.length,'repeat wins do not restore badges');
+run.readPage(1);
+run=new Progression(badgeStore);
+check(!run.unreadClassmates.length,'all pages viewed');
+run.start();run.levels={fire:2,steel:1};run.leave();
+check(run.skillCost(Skill.Fire)===60&&run.skillCost(Skill.Steel)===80&&run.skillCost(Skill.Ghost)===80,'suspended adventure costs');
+run.resume();run.lives=1;run.finish('red');run.leave();
+check(run.skillCost(Skill.Fire)===100&&run.skillCost(Skill.Steel)===100,'completed run discounts removed');
 console.log('Progression passed');

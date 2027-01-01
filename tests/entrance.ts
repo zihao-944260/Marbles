@@ -7,7 +7,13 @@ if(coverPop(0)!==0||coverPop(.12)<=1||coverPop(.23)>=1||coverPop(.32)!==1)throw 
 import {homePose,homePieces,homeHit,homeBall,homeEntrance,homeOffset} from '../assets/HomeArt';
 for(const w of [1672,2050,2310]){
  const dx=homeOffset(w);
- let right=894+76+dx;
+ const skill=homePose('skills',homeEntrance,0,w);
+ const idle=homePose('skills',homeEntrance+.6,0,w);
+ const down=homePose('skills',homeEntrance,1,w);
+ if(skill.scale!==1||idle.angle===skill.angle||idle.y===skill.y)throw Error('skill idle motion');
+ if(down.scale>=1||down.y<=skill.y||homeHit(down.x,down.y+78,w)!=='skills')throw Error('skill press');
+ if(homePose('skills',.29,0,w).scale<=homePose('book',.29,0,w).scale)throw Error('skill entrance order');
+ let right=skill.x+76;
  for(const key of ['book','collection','settings'] as const){
   const piece=homePieces.find(p=>p.key===key)!;
   const shift=homePose(key,homeEntrance,0,w).x-piece.x;

@@ -154,7 +154,8 @@ export class Menu {
   this.ending.destroy();this.ending=null;this.showReport();
  }
  showReport(){this.modal='report';this.draw()}
- confirmRetry(){this.modal='retry';this.draw()}
+ private exiting=false;
+ confirmRetry(exit=false){this.exiting=exit;this.settings=false;this.modal='retry';this.draw()}
  showUpgrades(){this.modal='upgrades';this.draw()}
  homeTime=0;
  setCinematic(active:boolean){this.canvas.node.active=!active}
@@ -167,6 +168,7 @@ export class Menu {
   this.drag=next;this.dirty=true;
  }
  private coverMarks:Graphics;
+ private skillSticker:Node;
  flickTime=-1;
  private canvas:Graphics;
  private words:Label[]=[];
@@ -180,6 +182,7 @@ export class Menu {
  private turnPreview:{i:number,x:number,y:number,dragged:boolean}|null=null;
  private slider=-1;
  private dirty=false;
+ private settled=false;
  private down:Button=null;
  private inside=false;
  private travel=0;
@@ -196,6 +199,7 @@ export class Menu {
   marks.addComponent(UITransform);this.coverMarks=marks.addComponent(Graphics);
   const n=new Node('Classroom menus');n.layer=Layers.Enum.UI_2D;n.parent=parent;
   n.addComponent(UITransform);this.canvas=n.addComponent(Graphics);
+  this.skillSticker=this.createSkillSticker(n);
   this.draw();
  }
  resize(w:number,h:number){this.width=w;this.height=h;this.draw()}
@@ -233,6 +237,9 @@ export class Menu {
   for(let i=2;i<p.length;i+=2)g.lineTo(this.tx(p[i])-center,mid-this.ty(p[i+1]));
   g.close();g.fill();
  }
+ private unreadDot(x:number,y:number){
+  this.dot(x,y,18,ink);this.dot(x,y,15,Color.WHITE);this.dot(x,y,12,ruby);this.dot(x-4,y-4,3,cream);
+ }
  private star(x:number,y:number,r:number,c:Color){
   this.poly([x,y-r,x+r*.24,y-r*.23,x+r*.84,y,x+r*.24,y+r*.23,x,y+r,x-r*.24,y+r*.23,x-r*.84,y,x-r*.24,y-r*.23],c);
  }
@@ -267,6 +274,8 @@ export class Menu {
  }
  private draw(){
   this.dirty=false;this.coverMarks.node.active=this.onCover;
+  this.skillSticker.active=this.onCover;
+  if(this.onCover)this.poseSkillSticker();
   this.canvas.clear();this.count=0;
   if(this.bookLayers&&this.modal!=='book')this.bookLayers.root.active=false;
   if(this.displayRoot)this.displayRoot.active=this.modal==='collection';
@@ -287,7 +296,7 @@ export class Menu {
   else if(this.modal)this.progressPanel();
   else if(this.settings)this.panel();
   else if(this.home)this.cover();
-  else{
+  else if(!this.currentMatch().result){
    if(this.drag!=='idle')this.cancelTarget();
    utilityX.forEach((x,i)=>{
     const key=i?'gear':'reset';
@@ -304,17 +313,16 @@ export class Menu {
   for(let i=this.count;i<this.words.length;i++)this.words[i].node.active=false;
  }
  get onCover(){return this.home&&!this.settings&&!this.modal}
- private cover(){
-  const run=this.progress;
-  const x=320-homeOffset(this.width),y=905+Math.min(80,(this.height-941)*.26);
-  this.poly([x-317,y-21,x-294,y-27,x+291,y-25,x+322,y-15,x+303,y-8,x+326,y-5,x+308,y+8,x+320,y+13,x+278,y+24,x-305,y+26,x-289,y+19,x-324,y+12,x-308,y+6,x-324,y+3,x-304,y-13],ink);
-  const stats='出战  '+run.playerName+'    /    最高 '+run.best+' 连胜    /    '+(run.openCollection?'可用':'收藏')+' '+run.availableCount+'/'+boxSlots.length;
-  this.text(stats,x,y-2,run.playerName.length>3?26:29,cream,1,0,ink,true);
-  // Match the book, tin and speaker stickers, including their pop-in and press depth.
-  const icon=homePose('book',this.homeTime,this.depth('skills'),this.width);
-  const sx=894+homeOffset(this.width),sy=icon.y-764,white=Color.WHITE;
-  this.originX=sx;this.originY=icon.y;this.scale=icon.scale;
-  const bolt=(points:number[],color:Color)=>this.poly(points.map((v,i)=>v+(i%2?sy:sx)),color);
+ // Draw once in local coordinates. The lettering follows the same pivot as the bolt.
+ private createSkillSticker(parent:Node){
+  const node=new Node('Skill sticker');node.layer=Layers.Enum.UI_2D;node.parent=parent;
+  node.addComponent(UITransform);
+  const g=node.addComponent(Graphics),white=Color.WHITE;
+  const bolt=(points:number[],color:Color)=>{
+   g.fillColor=color;g.moveTo(points[0],764-points[1]);
+   for(let i=2;i<points.length;i+=2)g.lineTo(points[i],764-points[i+1]);
+   g.close();g.fill();
+  };
   bolt([-43,821,-51,811,-23,756,-63,759,-72,745,-19,663,-10,658,62,654,73,666,41,705,67,703,76,718,76,729,-32,820],white);
   bolt([-42,815,-45,810,-16,751,-61,754,-66,745,-14,665,60,659,67,666,30,711,65,708,71,719,71,726,-34,815],ink);
   bolt([-59,745,-11,670,58,664,12,716,63,713,-38,807,-6,745,-55,750],new Color(252,118,13));
@@ -323,9 +331,33 @@ export class Menu {
   bolt([-56,741,-9,673,51,668,-11,697],new Color(255,239,30));
   bolt([-45,731,-7,676,33,673,-4,682],white);
   bolt([-24,787,12,725,45,719,17,731],new Color(255,248,133));
-  this.text('技 能',sx,842+sy,45,ink,10,0,white,true);
-  this.text('技 能',sx,842+sy,45,white,5,0,ink,true);
-  this.scale=1;
+  for(const outer of [true,false]){
+   const title=new Node('Skills');title.layer=node.layer;title.parent=node;
+   title.addComponent(UITransform);title.setPosition(0,764-842);
+   const l=title.addComponent(Label);
+   l.isBold=l.isItalic=l.enableOutline=true;l.fontSize=45;l.lineHeight=outer?73:63;
+   l.color=outer?ink:white;l.outlineColor=outer?white:ink;l.outlineWidth=outer?10:5;
+   l.string='技 能';
+  }
+  return node;
+ }
+ private poseSkillSticker(){
+  const p=homePose('skills',this.homeTime,this.depth('skills'),this.width);
+  this.skillSticker.setPosition(p.x-center,mid-p.y);
+  this.skillSticker.setScale(p.scale,p.scale,1);
+  this.skillSticker.angle=p.angle;
+ }
+ private cover(){
+  const run=this.progress;
+  const x=320-homeOffset(this.width),y=905+Math.min(80,(this.height-941)*.26);
+  this.poly([x-317,y-21,x-294,y-27,x+291,y-25,x+322,y-15,x+303,y-8,x+326,y-5,x+308,y+8,x+320,y+13,x+278,y+24,x-305,y+26,x-289,y+19,x-324,y+12,x-308,y+6,x-324,y+3,x-304,y-13],ink);
+  const stats='出战  '+run.playerName+'    /    最高 '+run.best+' 连胜    /    '+(run.openCollection?'可用':'收藏')+' '+run.availableCount+'/'+boxSlots.length;
+  this.text(stats,x,y-2,run.playerName.length>3?26:29,cream,1,0,ink,true);
+  for(const key of ['book','collection'] as const){
+   if(!(key==='book'?run.unreadClassmates:run.unreadMarbles).length)continue;
+   const badge=homePose(key,this.homeTime,this.depth(key),this.width);
+   if(badge.scale>.65)this.unreadDot(badge.x+78*badge.scale,badge.y-86*badge.scale);
+  }
   const pose=homePose('start',this.homeTime,this.depth('start'),this.width);
   this.originX=pose.x;this.originY=pose.y;this.scale=pose.scale;
   const u=pose.x-1316,v=pose.y-320;
@@ -392,7 +424,9 @@ export class Menu {
   this.poly([178,105,512,76,482,119,536,107,497,173,177,191,204,149,160,155],ruby);
   this.star(203,129,18,gold);this.star(478,153,15,cream);
   this.text('技能搭配',345,131,59,cream,4,4,ink,true);
-  this.text('点选右侧技能位，再点卡片替换',830,140,32,navy,0,0,ink,true);
+  const discounted=this.progress.resumable&&(this.progress.levels.fire||this.progress.levels.steel);
+  this.text('点选右侧技能位，再点卡片替换',830,discounted?119:140,32,navy,0,0,ink,true);
+  if(discounted)this.text('金色怒气值：快速对战 → 本次冒险',830,159,25,navy);
   this.menuExit('stay','取消',1449,137);
   const tips=['','高速击发，适合远射','加重球身，强力击退','穿过己方球和障碍','出界后返回击发点','连锁击退附近两球','首次碰撞后随机分裂'];
   const fills=[ink,new Color(199,34,28),new Color(53,79,121),new Color(97,41,177),
@@ -409,8 +443,9 @@ export class Menu {
     this.poly([x-135,y+28,x+135,y+13,x+135,y+127,x-135,y+127],index<0?new Color(255,253,233):edge);
     this.poly([x-136,y+21,x+136,y+5,x+136,y+14,x-136,y+30],ink);
     this.text(name,x-47,y+55,40,ink,0,2,ink,true);
-    this.stamp(x+78,y+51,107,40,ink);
-    this.text(rageCost(id)+'怒',x+78,y+50,24,cream,0,2,ink,true);
+    const cost=this.progress.skillCost(id),base=rageCost(id);
+    this.stamp(x+76,y+51,114,40,ink);
+    this.text(cost<base?base+'→'+cost:cost+'怒',x+76,y+50,cost<base?22:24,cost<base?gold:cream,0,2,ink,true);
     this.text(tips[id],x,y+101,26,navy);
     if(index>=0){
      this.stamp(x-106,y-111,97,46,ink);this.stamp(x-106,y-113,88,38,edge);
@@ -432,8 +467,9 @@ export class Menu {
     this.stamp(cx,y,329,100,hot?edge:ink);
     this.dot(cx-99,y,43,ink);this.dot(cx-99,y,39,fills[id]);
     skillIcon(this.canvas,this.tx(cx-99)-center,mid-this.ty(y+9),.67*this.scale,id);
-    this.text('技能位 '+(i+1),cx+36,y-23,23,hot?ink:edge,0,1,ink,true);
-    this.text(names[id],cx+36,y+16,40,hot?ink:cream,0,1,ink,true);
+    const cost=this.progress.skillCost(id),base=rageCost(id);
+    this.text(cost<base?'冒险 '+cost+' · 快速 '+base:'技能位 '+(i+1)+' · '+cost+'怒',cx+44,y-23,cost<base?21:23,hot?ink:edge,0,1,ink,true);
+    this.text(names[id],cx+44,y+16,40,hot?ink:cream,0,1,ink,true);
     if(hot)this.poly([1130,y-23,1165,y,1130,y+23],edge);
    });
   });
@@ -519,6 +555,7 @@ export class Menu {
  private showClass(page:number,slot:number,error:boolean){
   this.requestedPage=-1;
   if(page!==this.page&&this.photoFrames.has(this.inspected)){
+   if(!this.photoError)this.progress.readPage(this.page);
    this.turn={page:this.page,id:this.inspected,age:0};
    this.sound.turnPage();
   }
@@ -623,6 +660,7 @@ export class Menu {
    this.transform('page'+i,x,107,()=>{
     this.box(x,108,191,80,13,ink);this.box(x,106,178,67,10,hot?gold:slate);
     this.text(label,x,105,32,hot?ink:cream,0,1,ink,true);
+    if(this.progress.unreadClassmates.some(id=>chapterIndex(id)===i))this.unreadDot(x+77,78);
    });
   });
   this.transform('closeBook',1442,100,()=>{
@@ -648,7 +686,8 @@ export class Menu {
    this.text(classmateName(slot),x,y+88,Math.min(29,166/classmateName(slot).length),ink);
    this.box(x-51,y-99,86,35,5,ink);
    this.text(selected?'出战':boss?'首领':owned?'可用':'未解锁',x-51,y-100,21,selected?cyan:boss?gold:cream);
-   if(hot)this.star(x+81,y-100,23,c);
+   if(run.unreadClassmates.includes(slot))this.unreadDot(x+75,y-99);
+   else if(hot)this.star(x+81,y-100,23,c);
   });
  }
  private classProfile(id:number,index:number){
@@ -774,6 +813,7 @@ export class Menu {
     this.preview(i,x,v);
     const accent=m.rarity==='传说'?gold:m.rarity==='史诗'?new Color(226,187,255):cyan;
     this.stamp(x-112,v-76,90,44,ink);this.text(m.rarity,x-112,v-78,25,accent,0,3,ink,true);
+    if(!selected&&p.unreadMarbles.includes(m.id))this.unreadDot(x+101,v-75);
     if(selected){
      this.checkMark(x+107,v-74,28);
      this.star(x-94,v+40,17,gold);this.star(x+90,v-41,13,cream);
@@ -1031,9 +1071,11 @@ export class Menu {
    });
   }
   this.transform('book',1225,850,()=>{
-   this.button(1225,850,467,68,blue);this.text('换人  /  '+p.playerName+' · '+characters[p.character].skill,1225,848,29,cream,2,2,ink,true);
+   this.button(1225,850,467,68,blue);
+   if(p.unreadClassmates.length)this.unreadDot(1450,814);
+   this.text('换人  /  '+p.playerName+' · '+characters[p.character].skill,1225,848,29,cream,2,2,ink,true);
   });
-  this.text(this.loadingHint||(p.saveFailed?'进度保存失败，请检查存储空间':p.special?'击败'+p.current.boss+'，解锁'+p.stagePrize:'中途退出可从本关开局继续'),452,845,26,cream,1);
+  this.text(this.loadingHint||(p.saveFailed?'进度保存失败，请检查存储空间':p.special?'击败'+p.current.boss+'，解锁'+p.stagePrize:'开局后重试或退出将消耗 1 次机会'),452,845,26,cream,1);
  }
  private actionPair(left:string,right:string,a:string,b:string){
   for(const [x,key,title,color] of [[635,left,a,blue],[1037,right,b,gold]] as const){
@@ -1043,10 +1085,10 @@ export class Menu {
   }
  }
  private retryPanel(){
-  this.comicFrame('重试本关');
+  this.comicFrame(this.exiting?'退出本关':'重试本关');
   this.text('将消耗 1 次挑战机会',center,389,52,gold);
-  this.text(this.progress.lives===1?'这是最后一次机会，重试将结束本次冒险':'已选强化保留，本关重新摆球',center,498,34,cream);
-  this.actionPair('stay','spend','继续对战',this.progress.lives===1?'结束冒险':'确认重试');
+  this.text(this.progress.lives===1?'这是最后一次机会，确认后本次冒险结束':this.exiting?'已选强化保留，继续冒险时从本关重新开始':'已选强化保留，本关重新摆球',center,498,34,cream);
+  this.actionPair('stay','spend','继续对战',this.progress.lives===1?'结束冒险':this.exiting?'确认退出':'确认重试');
  }
  private reportPanel(){
   const p=this.progress;
@@ -1204,6 +1246,9 @@ export class Menu {
   if(settings)this.sound.pauseEffects();
   this.draw();
  }
+ private backHome(){
+  this.modal='';this.progress.leave();this.selectVenue(this.quickVenue);this.setHome(true);
+ }
  private setHome(value:boolean){
   if(value){this.homeTime=0;this.flickTime=-1}
   this.home=value;this.settings=false;this.change(value);this.draw();
@@ -1281,6 +1326,7 @@ export class Menu {
    }
    return null;
   }
+  if(this.currentMatch().result)return this.gameHit(x,y);
   if(near(y,skillY,80)){
    if(near(x,utilityX[0],77))return 'reset';
    if(near(x,utilityX[1],77))return 'gear';
@@ -1289,6 +1335,7 @@ export class Menu {
   return this.gameHit(x,y);
  }
  private activate(key:Button){
+  if(!this.home&&!this.modal&&!this.settings&&this.currentMatch().result&&key!=='again')return;
   if(key==='flick'){this.flickTime=this.homeTime;return}
   this.requestId++;this.requestedVenue=null;this.loadingHint='';
   if(key.startsWith('pick')){this.activeSlot=Number(key.slice(4));return}
@@ -1322,6 +1369,7 @@ export class Menu {
    case 'stay':this.modal='';break;
    case 'spend':
     this.progress.finish('red');
+    if(this.exiting){this.backHome();break}
     if(this.progress.resumable)this.showChapter();else this.showReport();
     break;
    case 'enter':this.loadSelection(this.venue,'enter');break;
@@ -1334,6 +1382,7 @@ export class Menu {
     this.openClass(slot?chapterIndex(slot):0,slot);break;
    }
    case 'closeBook':
+    if(!this.photoError&&!this.turn&&this.photoFrames.has(this.inspected))this.progress.readPage(this.page);
     this.photoRequest++;this.requestedPage=-1;this.queuedPage=null;this.turn=null;
     this.modal=this.fromIntro?'intro':'';break;
    case 'deploy':
@@ -1341,10 +1390,13 @@ export class Menu {
     else if(this.photoFrames.has(this.inspected))this.progress.selectCharacter(this.inspected);
     break;
    case 'collection':this.openCollection();break;
-   case 'closeCollection':this.modal='';break;
+   case 'closeCollection':this.progress.readCollection();this.modal='';break;
    case 'stats':this.modal='stats';break;
    case 'closeStats':this.modal='';break;
-   case 'home':this.modal='';this.progress.leave();this.selectVenue(this.quickVenue);this.setHome(true);break;
+   case 'home':
+    if(!this.home&&this.settings&&this.progress.active&&this.progress.phase==='battle')this.confirmRetry(true);
+    else this.backHome();
+    break;
    case 'done':this.open(false);break;
    case 'settings':case 'gear':this.open(true);break;
    case 'music':case 'effects':{
@@ -1362,6 +1414,8 @@ export class Menu {
   this.draw();
  }
  update(dt:number){
+  const settled=!this.home&&!!this.currentMatch().result;
+  if(settled!==this.settled){this.settled=settled;this.dirty=true}
   if(this.reward){
    this.reward.age+=dt;
    if(this.reward.age<.48){this.draw();return}
@@ -1404,6 +1458,7 @@ export class Menu {
   if(this.onCover)homeEffects(this.coverMarks,this.homeTime,this.width,this.height,this.depth('start'),this.flickTime);
   if(!this.down){
    if(entering||this.dirty)this.draw();
+   else if(this.onCover)this.poseSkillSticker();
    return;
   }
   const old=this.travel;
@@ -1419,6 +1474,7 @@ export class Menu {
    if(f===1||(this.pending&&f>=.65)){this.finish();return}
   }
   if(entering||this.dirty||old!==this.travel)this.draw();
+  else if(this.onCover)this.poseSkillSticker();
  }
  press(id:number,x:number,y:number){
   if(this.comic){this.finishComic();return true}

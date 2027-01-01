@@ -9,7 +9,8 @@ export const homePieces=[
  {key:'collection',x:1303,y:765,path:[1205,747,1248,722,1249,708,1265,673,1277,663,1296,659,1387,676,1400,683,1407,699,1404,718,1390,751,1384,757,1384,785,1378,795,1348,815,1361,813,1387,830,1381,850,1384,865,1377,872,1201,872,1198,865,1203,822,1208,816,1263,814,1211,795,1203,785]},
  {key:'settings',x:1541,y:764,path:[1441,760,1449,738,1470,726,1483,724,1537,675,1551,667,1566,671,1585,701,1584,689,1590,684,1607,687,1595,676,1595,666,1602,662,1614,665,1631,680,1641,704,1644,734,1635,765,1625,778,1616,775,1614,766,1601,769,1591,766,1585,795,1571,809,1559,808,1504,792,1501,805,1488,814,1532,817,1619,815,1627,821,1621,866,1614,872,1443,873,1437,865,1447,821,1456,815,1470,815,1463,804,1462,788,1449,782]}
 ] as const;
-export type HomeKey=typeof homePieces[number]['key'];
+export type HomeKey=typeof homePieces[number]['key']|'skills';
+const skillSticker={x:894,y:764};
 const clamp=(x:number)=>Math.max(0,Math.min(1,x));
 export const homeEntrance=.86;
 
@@ -30,8 +31,9 @@ export function homeHit(x:number,y:number,width:number){
  return null;
 }
 export function homePose(key:HomeKey,t:number,press:number,width:number){
- const index=homePieces.findIndex(p=>p.key===key);
- const piece=homePieces[index],icon=index>=3;
+ // The vector sticker leads the three atlas stickers by one beat.
+ const index=key==='skills'?2:homePieces.findIndex(p=>p.key===key);
+ const piece=key==='skills'?skillSticker:homePieces[index],icon=key==='skills'||index>=3;
  const f=clamp((t-(icon?.30+(index-3)*.07:index*.09))/(icon?.33:.4));
  const u=f-1,back=u*u*(2.55*u+1.55);
  const dx=homeOffset(width);

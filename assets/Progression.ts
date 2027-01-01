@@ -77,6 +77,17 @@ export class Progression {
  unlocked=0;
  readonly records=chapter.map(()=>({wins:0,losses:0,draws:0}));
  newClassmate=0;
+ unreadClassmates:number[]=[];
+ unreadMarbles:string[]=[];
+ readPage(page:number){
+  const left=this.unreadClassmates.filter(id=>chapterIndex(id)!==page);
+  if(left.length!==this.unreadClassmates.length){this.unreadClassmates=left;this.save()}
+ }
+ readCollection(){
+  if(this.unreadMarbles.length){this.unreadMarbles=[];this.save()}
+ }
+ skillCost(id:Skill){return rageCost(id,this.resumable?this.levels:{})}
+
  get playerName(){return this.character?chapter[this.character-1].rival:'蓝发带'}
  selectCharacter(slot:number){
   if(!Number.isInteger(slot)||slot<0||slot>this.unlocked)return false;
@@ -113,6 +124,8 @@ export class Progression {
    if(Array.isArray(data.owned))this.owned=marbles.filter(m=>m.wins===0||data.owned.includes(m.id)).map(m=>m.id);
    this.unlocked=Math.max(...marbles.filter(m=>this.owned.includes(m.id)).map(m=>m.wins));
    this.restoreBook(data.book);
+   this.unreadClassmates=chapter.map((_,i)=>i+1).filter(id=>id<=this.unlocked&&Array.isArray(data.unreadClassmates)&&data.unreadClassmates.includes(id));
+   this.unreadMarbles=this.owned.filter(id=>id!==defaultMarble&&Array.isArray(data.unreadMarbles)&&data.unreadMarbles.includes(id));
    if(this.canEquip(data.equipped))this.equipped=data.equipped;
   }catch{}
   try{
@@ -155,7 +168,7 @@ export class Progression {
   const {best,owned,equipped,wins,lives,phase,offers,levels,farthest,drops,record,streak,checkpoint}=this;
   try{
    this.storage?.setItem(runKey,JSON.stringify({wins,lives,phase,offers,levels,farthest,drops,record,streak,character:this.character||'hero',book,checkpoint,cyclone:owned.includes('cyclone'),orange:owned.includes('orange'),storm:owned.includes('storm'),melon:owned.includes('melon')}));
-   this.storage?.setItem(collectionKey,JSON.stringify({best,owned,equipped,book,loadout:this.loadout}));
+   this.storage?.setItem(collectionKey,JSON.stringify({best,owned,equipped,book,loadout:this.loadout,unreadClassmates:this.unreadClassmates,unreadMarbles:this.unreadMarbles}));
    this.saveFailed=false;
   }catch{this.saveFailed=true}
  }
@@ -218,7 +231,10 @@ export class Progression {
   const record=this.records[this.stage-1];
   if(result==='blue'){
    record.wins++;
-   if(this.stage>this.unlocked)this.newClassmate=this.unlocked=this.stage;
+   if(this.stage>this.unlocked){
+    this.newClassmate=this.unlocked=this.stage;
+    this.unreadClassmates.push(this.stage);
+   }
   }else if(result==='red')record.losses++;
   else record.draws++;
   if(result!=='blue'){
@@ -230,7 +246,7 @@ export class Progression {
   if(this.bossWon){
    if(!this.completed)this.lives=Math.min(3,this.lives+1);
    const marble=marbles.find(m=>m.wins===this.wins);
-   if(marble&&!this.owned.includes(marble.id)){this.owned.push(marble.id);this.reward=marble.name}
+   if(marble&&!this.owned.includes(marble.id)){this.owned.push(marble.id);this.unreadMarbles.push(marble.id);this.reward=marble.name}
   }
   // The last win completes the run immediately. No twentieth card or extra life.
   if(this.completed){this.phase='clear';this.offers=[];this.save();return}
