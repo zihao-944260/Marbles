@@ -31,7 +31,7 @@ for(let i=0;i<60;i++){
  }
  check(!p.completed&&p.phase==='battle'&&p.equip('storm')&&p.resumable&&p.stage===16,'yard unlocked');
  p=new Progression(storage);
- check(p.equipped==='storm'&&p.owned.length===5&&p.canEquip('thunder')&&p.farthest===16,'permanent');
+ check(p.equipped==='storm'&&p.owned.length===7&&p.canEquip('thunder')&&p.farthest===16,'permanent');
  p.start();check(p.stage===1&&p.equipped==='storm','restart');
 }
 for(let stage=11;stage<=15;stage++)for(let j=0;j<200;j++){

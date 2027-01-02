@@ -888,6 +888,9 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    p.params.x=3;p.node.angle=-Math.cos(a)*36;p.node.active=true;
   }
  }
+ private comicTrail(b:Ball){
+  return !b.red&&(this.progress.equipped==='shark'||this.progress.equipped==='phantom')&&b!==this.cast;
+ }
  private shedChalk(b:Ball){
   const v=speed(b);
   if(v<420)return;
@@ -906,7 +909,12 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   p.life=.14+.075*strength+.035*size;
   p.size=(33+23*size)*(.65+.35*strength);
   p.params.x=3.25;p.params.y=i%31;
-  p.node.angle=side*18;
+  if(this.comicTrail(b)){
+   // Project desk velocity onto the camera-facing streak (positive desk Y points down).
+   p.params.y=(i%3?-1:-2)-(this.progress.equipped==='phantom'?2:0);
+   p.node.angle=Math.atan2(-.6*D*w,(D-.8*b.y)*u+.8*b.x*w)*180/Math.PI;
+   p.size*=1.65;p.life=.13;p.opacity=strength*.92;
+  }else p.node.angle=side*18;
   p.node.active=true;
  }
  // Use the normal closing speed, so grazing hits raise less dust. Reserve
@@ -989,7 +997,13 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
   const target=screen(world(victim.x,victim.y,R));
   const angle=Math.atan2(p.y-target.y,target.x-p.x);
   const skill=this.cast&&(victim===this.cast||other===this.cast)?this.skill:Skill.Normal;
-  const word=skill===Skill.Fire?'轰!':skill===Skill.Steel?'铛!':v>=1450?'嘭!':'砰!';
+  if(skill===Skill.Normal){
+   victim.glass.impact(strength);
+   other?.glass.impact(strength);
+  }
+  const comic=skill===Skill.Normal&&v>1000&&(this.comicTrail(victim)||(other&&this.comicTrail(other)));
+  const word=comic?(this.progress.equipped==='phantom'?'噗!':'轰!'):
+   skill===Skill.Fire?'轰!':skill===Skill.Steel?'铛!':v>=1450?'嘭!':'砰!';
   const opponent=!!other&&other.red!==victim.red&&!this.disturbance&&!this.closeUp;
   if(this.strike.contact(v,opponent,!other,p.x-mid,cy-p.y,angle,word)){
    this.materialHit=skill===Skill.Steel||skill===Skill.Split;
@@ -1042,7 +1056,7 @@ input.off(Input.EventType.TOUCH_CANCEL,this.cancel,this);this.root?.destroy();th
    advance(b,tick,this.match.windFor(b),this.match.layout,this.match.onTable(this.balls));
    if(!b.fall){
     if(this.menu.venue==='court')this.disturbWater(b);
-    else this.shedChalk(b);
+    if(this.menu.venue!=='court'||this.comicTrail(b))this.shedChalk(b);
    }
    if(!out&&b.fall&&!this.rescue(b)){
     const bonus=this.match.lost(b.red);

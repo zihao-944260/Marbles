@@ -93,6 +93,11 @@ CCEffect %{
           blendDst: one
           blendSrcAlpha: one
           blendDstAlpha: one
+  - passes:
+    - vert: figure-vs:vert
+      frag: figure-fs:frag
+      rasterizerState: { cullMode: none }
+      depthStencilState: { depthTest: true, depthWrite: true }
 }%
 CCProgram sphere-vs %{
   precision highp float;
@@ -1184,6 +1189,63 @@ CCProgram glass-fs %{
     }
     return col*(.36+.64*smoothstep(.01,.22,n.z))+params.z*vec3(.6,.51,.33)*(splitGlass?.27:1.);
   }
+  float paneLine(float d,float w){return 1.-smoothstep(w,w+.004,abs(d));}
+  vec3 comicCore(vec2 p){
+    float fish=1.-step(15.5,params.x),time=flow.x,charge=flow.y,bang=flow.z;
+    float r=length(p);if(r>1.)discard;
+    float z=sqrt(max(0.,1.-r*r));
+    vec3 hue=mix(vec3(.61,.14,1.),vec3(.03,.94,.93),fish);
+    vec3 flare=mix(vec3(1.,.04,.57),vec3(1.,.83,.11),fish);
+    vec3 back=vec3(p,-z);
+    back+=2.*cross(voltage.xyz,cross(voltage.xyz,back)+voltage.w*back);
+    float a=atan(back.y,back.x);
+    vec3 c=mix(vec3(.114,.024,.26),vec3(.014,.29,.32),fish);
+    float rays=abs(fract(a*3.024+sin(a*5.)*.2+sin(time)*.08)-.5);
+    float star=1.-smoothstep(.0,.011,length(back.xy)-.48-rays*.70-.06*sin(7.*a)-charge*.09-bang*.12);
+    c+=hue*(.10*exp(-14.*abs(r-.72)));
+    c+=hue*(.21*z+.16*sin(4.*a+time)*r);c=mix(c,flare,star*.86);
+    c*=1.-.26*step(length(mod(gl_FragCoord.xy,7.)-3.5),1.94);
+    vec2 uv=.5+.5*p*(.805+.195*pow(r,4.));
+    vec4 obj=arcLight(uv);
+    vec2 dx=vec2(arcTile.z<.4?.005:.0026,0.);
+    vec4 east=arcLight(uv+dx),west=arcLight(uv-dx);
+    vec4 north=arcLight(uv+dx.yx),south=arcLight(uv-dx.yx);
+    float border=max(max(east.a,west.a),max(north.a,south.a));
+    obj=obj*.52+.12*(east+west+north+south);
+    c=mix(c,vec3(.064,.024,.11),border);
+    c=c*(1.-obj.a)+obj.rgb;
+    // A thick meniscus splits the environment into narrow coloured reflections.
+    float edge=smoothstep(.78,.995,r);
+    float angle=atan(p.y,p.x),sweep=.19*time;
+    float ripple=.006*sin(6.*angle+sweep)+.004*cos(11.*angle-2.*sweep);
+    float fres=pow(1.-z,2.1);
+    vec3 edgeLight=mix(hue,flare,.23+.22*cos(3.*angle-1.));
+    float wall=smoothstep(.865,.935,r)*(.6+.4*cos(28.*r-3.*angle));
+    c=mix(c,c*.25+edgeLight*.36,wall);
+    c+=edgeLight*(.12*edge+.32*paneLine(r-.898-ripple,.003)+.31*paneLine(r-.981,.005)+.45*fres);
+    c+=vec3(.92,.98,1.)*(.53*paneLine(r-.966+.4*ripple,.004)*(.5+.5*sin(6.*angle-.2))+.17*paneLine(r-.94-ripple,.008));
+    c+=flare*exp(-39.*abs(r-.888-.7*ripple))*max(0.,-p.y)*1.05;
+    c+=edgeLight*vec3(.86,.85,1.)*exp(-19.*abs(r-.84))*max(0.,-p.y)*.43;
+    // Bent panes reflected by the upper left rather than fixed straight edges.
+    vec2 w=p+vec2(.49,-.593)+vec2(.026*sin(time*.8),.011*cos(time));
+    w.x-=.6*w.y;w.y-=.29*w.x;
+    w.y+=.58*w.x*w.x;w.x+=.36*w.y*w.y;
+    float windowPane=paneLine(w.x,.199)*paneLine(w.y,.109)*(1.-paneLine(w.x,.009))*(1.-paneLine(w.y,.008))*smoothstep(.0,.047,.931-r);
+    c=mix(c,vec3(.975,.99,1.),windowPane*.91);
+    c+=vec3(.83,.93,1.)*(.29*exp(-28.*dot(w,w))+.54*paneLine(r-.955,.008)*smoothstep(.5,.92,abs(p.y))+.69*paneLine(r-.91,.012)*smoothstep(.86,1.,p.x));
+    float streak=exp(-6200.*pow(abs(r-.847-ripple),2.))*smoothstep(.81,.948,-p.y+.14*p.x);
+    c+=vec3(.92,1.,1.)*streak*.81;
+    for(int i=0;i<4;i++){
+    float a=-.65+float(i)*1.61+.045*sin(time+float(i));
+    vec2 radial=vec2(cos(a),sin(a));
+    vec2 d=vec2(dot(p,radial)-.903,dot(p,vec2(-radial.y,radial.x)));
+    c+=vec3(.91,.95,1.)*(.73*exp(-dot(d*d,vec2(1100.,84.)))+.37*exp(-dot(d*d,vec2(3100.,22.))));
+    }
+    c+=vec3(.95,1.,1.)*exp(-310.*dot(p-vec2(.66,-.55),p-vec2(.66,-.55)));
+    c+=charge*edge*.38+bang*.16;
+    return c;
+  }
+
   vec3 design(vec2 p,float t,float force){
     float id=params.x;
     if(id<2.5 || id>7.5){
@@ -1294,6 +1356,7 @@ CCProgram glass-fs %{
     if(params.w>5.5)return vec4(crystal(n,core,0.),alpha);
     if(params.w>1.5&&params.w<2.5)return vec4(bearing(n,core),alpha);
     float id=params.x;
+    if(id>14.5&&params.w<.5)return vec4(comicCore(p),alpha);
     bool clearShell=(id>8.5&&id<14.5) || id<1.5 || abs(id-3.5)<1. || abs(id-6.5)<1.;
     if(params.w<.5 && clearShell){
       return vec4(crystal(n,core,id),alpha);
@@ -1616,5 +1679,98 @@ CCProgram channel-fs %{
       spectrum+=hue*.47*peak(length(z)*.28);
     }
     return vec4(spectrum,shape)*intensity*atten;
+  }
+}%
+
+CCProgram figure-vs %{
+  precision highp float;
+  in vec3 a_position;
+  in vec3 a_normal;
+  in vec4 a_color;
+  in vec2 a_texCoord;
+  in vec4 a_tangent;
+  uniform Figure {
+    vec4 pose[33];
+    vec4 rowX;
+    vec4 rowY;
+    vec4 rowZ;
+    vec4 tile;
+  };
+  out vec3 tint;
+  out vec3 normalDir;
+  out vec4 localPos;
+  out vec3 surface;
+  vec4 vert(){
+    vec3 p=a_position;
+    float fx=a_texCoord.y,t=tile.w,heat=pose[32].z;
+    if(fx==1.||fx==4.){
+      float b=smoothstep(.205,.64,p.y);
+      p.x+=b*(.067+.026*heat)*sin(5.*t-p.y*11.+p.x*5.);
+      p.y+=b*(.043*sin(6.5*t-p.y*8.+p.x*11.)+.035*heat);
+      p.z+=b*.034*cos(t*3.+p.x*14.);
+    }else if(fx==2.){
+      float w=smoothstep(.11,.46,-p.y),a=t*4.8+p.y*8.-p.x*4.;
+      p.z+=w*.096*sin(a);p.x+=w*.067*cos(a*.83);p.y+=w*(.042*sin(a+.6)+.06*heat);
+    }else if(fx==5.||fx==6.){
+      vec4 wrist=fx==5.?pose[30]:pose[31];
+      p+=wrist.xyz*(a_tangent.x/.124);
+      p.y+=wrist.w*(a_tangent.y/.124);
+    }else if(fx>6.5){
+      p+=a_tangent.xyz*(fx==7.?pose[32].x:pose[32].y);
+    }
+    int j=int(a_texCoord.x+.5)*3;
+    vec4 a=pose[j],b=pose[j+1],c=pose[j+2],v=vec4(p,1.);
+    vec4 world=vec4(dot(a,v),dot(b,v),dot(c,v),1.);
+    vec3 n=vec3(dot(a.xyz,a_normal),dot(b.xyz,a_normal),dot(c.xyz,a_normal));
+    normalDir=vec3(dot(rowX.xyz,n),dot(rowY.xyz,n),dot(rowZ.xyz,n));
+    vec3 point=vec3(dot(rowX,world),dot(rowY,world),dot(rowZ,world));
+    tint=a_color.rgb;
+    localPos=vec4(a_position,a_tangent.x/.124);
+    surface=vec3(point.xy,fx);
+    return vec4(tile.xy*2.-1.+tile.z*(1.+point.xy),-point.z*.7,1.);
+  }
+}%
+CCProgram figure-fs %{
+  precision highp float;
+  in vec3 tint;
+  in vec3 normalDir;
+  in vec4 localPos;
+  in vec3 surface;
+  vec4 frag(){
+    if(dot(surface.xy,surface.xy)>.99)discard;
+    vec3 N=normalize(normalDir);
+    if(!gl_FrontFacing)N=-N;
+    float l=dot(N,normalize(vec3(-.5,.8,.55)));
+    vec2 z=mod(gl_FragCoord.xy,5.)-2.5;
+    float ink=step(length(z),1.35)*(1.-smoothstep(-.4,.32,l));
+    vec3 c=tint*(.55+.21*smoothstep(-.45,.05,l)+.24*smoothstep(.08,.16,l));
+    c+=vec3(.17,.13,.06)*smoothstep(.74,.8,l)*length(tint);
+    c+=vec3(.26,.14,.27)*pow(1.-max(N.z,0.),4.);
+    c=mix(c,vec3(.07,.028,.13),.42*ink);
+    float gloss=pow(max(dot(N,normalize(vec3(-.38,.57,1.))),0.),48.);
+    c+=gloss*vec3(.37,.32,.39)*min(1.,length(tint));
+    if(tint.g>.97&&tint.b<.12)c=mix(c,vec3(.05,.68,.22),.61*(1.-smoothstep(-.55,.16,l)));
+    if(tint.r>.98&&tint.g<.22&&tint.b<.22){
+      c=mix(vec3(.43,.016,.125),c,smoothstep(-.45,.33,l));
+      c+=vec3(.29,.17,.13)*smoothstep(.4,.8,gloss);
+    }
+    if(tint.r<.15&&tint.g<.08)c=tint*.65;
+    vec3 local=localPos.xyz;
+    if(surface.z>2.5&&surface.z<4.5){
+      if(surface.z<3.5){
+        float side=abs(local.x);
+        float border=local.y+.035-.041*local.z-.32*side*side+.037*sin(10.*local.z+1.6)*smoothstep(.1,.33,side)+.115*smoothstep(.18,.45,-local.z);
+        float belly=1.-smoothstep(-.006,.002,border);
+        c=mix(c,vec3(1.,.957,.85)*(.63+.35*smoothstep(-.6,.05,l))+.08*gloss-.1*ink,belly);
+        c=mix(c,vec3(.22,.09,.31),.55*(1.-smoothstep(.0,.005,abs(border))));
+        c+=vec3(.065,.06,.14)*smoothstep(.06,.21,local.y);
+      }else{
+        c+=vec3(.13,.035,.015)*smoothstep(.09,.34,local.y);
+        c=mix(c,vec3(.38,.9,.08),.46*smoothstep(.16,.32,-local.y));
+      }
+      c=mix(c,vec3(.067,.021,.105)+vec3(.31,.016,.093)*smoothstep(.115,.27,-local.y),smoothstep(.03,.52,localPos.w));
+    }
+    c=mix(vec3(.064,.024,.11),c,smoothstep(.04,.26,abs(N.z)));
+    return vec4(c,1.);
   }
 }%

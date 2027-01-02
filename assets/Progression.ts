@@ -6,7 +6,8 @@ type Marble={id:string,name:string,rarity:string,wins:number};
 export const boxSlots:(Marble|null)[]=[
  {id:'cat',name:'金色猫眼',rarity:'稀有',wins:0},{id:'cyclone',name:'蓝色旋风',rarity:'史诗',wins:5},
  {id:'orange',name:'橘子汽水',rarity:'史诗',wins:10},{id:'storm',name:'暴雨之眼',rarity:'史诗',wins:15},
- {id:'melon',name:'盛夏西瓜',rarity:'传说',wins:20},{id:'thunder',name:'裂空雷暴',rarity:'传说',wins:0},null,null,
+ {id:'melon',name:'盛夏西瓜',rarity:'传说',wins:20},{id:'thunder',name:'裂空雷暴',rarity:'传说',wins:0},
+ {id:'shark',name:'爆裂鲨拳',rarity:'传说',wins:0},{id:'phantom',name:'霓虹鬼火',rarity:'传说',wins:0},
 ];
 export const marbles=boxSlots.filter((m):m is Marble=>m!==null);
 const defaultMarble=marbles[0].id;

@@ -5,7 +5,7 @@ import {Body,R,clearance,crosswind,advance,slide,movingProps,resolve,Prop,tick} 
 
 type Piece=Body & {red:number};
 export enum Skill { Normal, Fire, Steel, Ghost, Substitute, Thunder, Split }
-export const maxSpeed=[2300,3150,1840,2300,2300,2300,2300];
+export const maxSpeed=[1800,3150,1840,2300,2300,2300,2300];
 export const names=['','烈焰弹','重铁弹','幽灵弹','替身弹','雷霆弹','分裂弹'];
 export type Loadout=[Skill,Skill];
 export function validLoadout(pair:unknown):pair is Loadout{
@@ -551,6 +551,7 @@ export class Planner {
  readonly releaseDelay:number;
  constructor(private pieces:Piece[],private match=new Match()){
   this.releaseDelay=match.sweating?1.54+Math.random()*.45:.9;
+  const normal=maxSpeed[Skill.Normal];
   const routes:{index:number,angle:number,d:number,cluster:boolean,target:number}[]=[];
   pieces.forEach((a,index)=>{
    if(!a.red||a.fall)return;
@@ -571,9 +572,9 @@ export class Planner {
      this.candidates.push({index,target,angle:angle+offset,skill,force:force*match.limit,bonus});
     };
     const bias=match.stage===16?Math.max(0,18-d*.06):0;
-    add(Skill.Normal,2260,bias);
-    add(Skill.Normal,Math.min(1900,1000+d),bias);
-    if(match.wind)add(Skill.Normal,2200,0,Math.sign(match.wind)*Math.sin(angle)*Math.min(.3,d/3400));
+    add(Skill.Normal,normal,bias);
+    add(Skill.Normal,Math.min(normal*.83,800+d*.8),bias);
+    if(match.wind)add(Skill.Normal,normal*.96,0,Math.sign(match.wind)*Math.sin(angle)*Math.min(.3,d/3400));
     if(!match.redReady)continue;
     for(let id=1;id<=Skill.Split;id++){
      if(!match.available(1,id))continue;
@@ -593,7 +594,7 @@ export class Planner {
     if(b.red&&!b.fall&&margin(b)<120)this.candidates.push({index,angle:Math.atan2(-b.y,-b.x),force:620,skill:Skill.Normal,bonus:0});
    });
   }else for(const {index,angle,d,cluster} of options){
-   this.candidates.push({index,angle,force:(1900+400*Math.random())*match.limit,skill:Skill.Normal,bonus:0});
+   this.candidates.push({index,angle,force:normal*(.83+.17*Math.random())*match.limit,skill:Skill.Normal,bonus:0});
    if(match.stage!==10&&match.available(1,Skill.Fire)){
     this.candidates.push({index,angle,force:maxSpeed[Skill.Fire],skill:Skill.Fire,bonus:d>530?16:-10});
    }
@@ -611,12 +612,12 @@ export class Planner {
     const radii=match.stage===18?[.62,.91,.98]:[.8];
     for(const radius of radii){
      const offset=Math.asin(Math.min(.999,(Math.min(p.w,p.h)+R)*radius/d));
-     for(const sign of [-1,1])this.candidates.push({index,angle:angle+sign*offset,force:2260*match.limit,skill:Skill.Normal,bonus:0});
+     for(const sign of [-1,1])this.candidates.push({index,angle:angle+sign*offset,force:normal*match.limit,skill:Skill.Normal,bonus:0});
     }
    }
   }
   for(const {index,angle,d} of routes.slice(0,2)){
-   for(const sign of [-1,1])this.candidates.push({index,angle:angle+sign*26/d,force:2150*match.limit,skill:Skill.Normal,bonus:0});
+   for(const sign of [-1,1])this.candidates.push({index,angle:angle+sign*26/d,force:normal*.94*match.limit,skill:Skill.Normal,bonus:0});
   }
  }
  evaluate(yieldFrame?:()=>boolean){

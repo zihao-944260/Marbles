@@ -5,11 +5,25 @@ const noop=()=>{};
 for(const v of [50,240,720,2300,3150]){
  const a=ball(-140,v),b=ball(-63,0);
  collide(a,b,null,noop);
- check(Math.abs(a.vx+b.vx-v)<1e-6,'momentum');
- check(a.vx>0&&a.vx<b.vx&&b.vx<v,'transfer');
+ if(v<=480)check(Math.abs(a.vx+b.vx-v)<1e-6&&a.vx>0,'gentle momentum');
+ else check(a.vx<0&&a.vx>=-320.001&&Math.abs(b.vx-.97*v)<1e-6&&a.vx**2+b.vx**2<=v*v,'recoil preserves target speed without adding energy');
+ check(a.vx<b.vx&&b.vx<v,'transfer');
  check(b.x-a.x>=78,'separation');
  const after=b.vx;collide(a,b,null,noop);
  check(after===b.vx,'no repeat impulse');
+}
+for(const reverse of [false,true]){
+ const striker=ball(-77,1200),target=ball(0,0);
+ if(reverse)collide(target,striker,null,noop);else collide(striker,target,null,noop);
+ const start=striker.x;
+ for(let i=0;i<240;i++)advance(striker,tick);
+ check(start-striker.x>35&&start-striker.x<50&&speed(striker)===0,'visible recoil in either solver order');
+}
+for(const moving of [true,false]){
+ const striker=ball(-77,1200),target=ball(0,moving?-600:0);
+ if(!moving)striker.vy=1400;
+ collide(striker,target,null,noop);
+ check(Math.abs(striker.vx-(moving?-546:36))<1e-6,'no extra recoil on opposing or grazing shots');
 }
 const a=ball(-200,180),b=ball(-98,0);
 let hits=0;

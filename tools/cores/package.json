@@ -1,0 +1,1 @@
+{"private":true,"scripts":{"bake":"node bake.cjs","test":"node test.cjs"},"dependencies":{"three":"0.160.1","meshoptimizer":"0.22.0"}}

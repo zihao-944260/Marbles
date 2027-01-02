@@ -56,14 +56,16 @@ packBackground('chapter2', 'shop')
 packBackground('chapter3', 'court')
 packBackground('chapter4', 'yard')
 
-// Preserve the pigment atlas byte-for-byte, in its optional bundle only.
-const pigment = path.join(root, 'assets/collection/inclusions.jpg')
-const textureId = JSON.parse(fs.readFileSync(pigment + '.meta', 'utf8')).uuid
-const texturePath = path.join('native', textureId.slice(0, 2), textureId + '.jpg')
-const built = path.join(output, 'subpackages/collection', texturePath)
-if (!fs.readFileSync(built).equals(fs.readFileSync(pigment)) ||
-    fs.existsSync(path.join(output, 'assets/resources', texturePath))) {
-  throw new Error('珠芯纹理已变更或重复打入主包')
+// Keep the interior artwork and both animated rigs in the optional bundle.
+for (const file of ['inclusions.jpg', 'shark.bin', 'phantom.bin']) {
+  const source = path.join(root, 'assets/collection', file)
+  const id = JSON.parse(fs.readFileSync(source + '.meta', 'utf8')).uuid
+  const native = path.join('native', id.slice(0, 2), id + path.extname(file))
+  const built = path.join(output, 'subpackages/collection', native)
+  if (!fs.readFileSync(built).equals(fs.readFileSync(source)) ||
+      fs.existsSync(path.join(output, 'assets/resources', native))) {
+    throw new Error('珠芯资源已变更或重复打入主包 ' + file)
+  }
 }
 
 const total = totalBytes(output)

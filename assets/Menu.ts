@@ -55,7 +55,7 @@ export class Menu {
  private async openCollection(){
   const id=this.requestId;
   try{
-   if(!this.cores.inclusions){
+   if(!this.cores.ready){
     this.loadingHint='正在打开弹珠铁盒…';this.draw();
     await this.cores.prepare();
    }
@@ -1490,9 +1490,9 @@ export class Menu {
    if(p.node.active)p.glass.showcase(this.homeTime,id,this.depth('equip'+id));
   });
   if(this.modal==='collection')this.previews.forEach((p,i)=>p.glass.showcase(this.homeTime,i,
-   this.turnPreview?.i===i?1:this.depth('marble'+i)));
+   this.turnPreview?.i===i?(this.turnPreview.dragged?-1:1):this.depth('marble'+i)));
   // Spread material and mesh creation across idle cover frames.
-  if(this.onCover&&!this.down&&this.cores.inclusions&&this.nextPreview<boxSlots.length){
+  if(this.onCover&&!this.down&&this.cores.ready&&this.nextPreview<boxSlots.length){
    const i=this.nextPreview++;
    if(boxSlots[i])this.preparePreview(i);
   }

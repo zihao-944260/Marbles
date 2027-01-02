@@ -1,17 +1,19 @@
+import {CoreMotion} from './CoreMotion';
+import {CoreAtlas,CoreRig,decodeCore} from './CoreAtlas';
 import {Voltage} from './Thunder';
 import {ThunderAtlas} from './ThunderAtlas';
 import {Camera,EffectAsset,Material,Mesh,Node,MeshRenderer,utils,Texture2D,Vec4} from 'cc';
 import {modelGeometry,modelSkins} from './GlassModels';
 import {R} from './Dynamics';
-import {loadInclusions} from './ChapterAssets';
+import {loadCore,loadInclusions} from './ChapterAssets';
 import {stir} from './Current';
 
 // Shader design numbers are independent of acquisition order and saved progress.
-const designs:Record<string,number>={melon:11,storm:10,orange:9,cyclone:12,thunder:14,glass:0,green:1,milk:2,cat:3,rainbow:4,night:5,lava:6,dragon:7,ruby:8};
+const designs:Record<string,number>={melon:11,storm:10,orange:9,cyclone:12,thunder:14,shark:15,phantom:16,glass:0,green:1,milk:2,cat:3,rainbow:4,night:5,lava:6,dragon:7,ruby:8};
 // Rewards with an analytic core also tint the focused light on the table.
 export function rewardDesign(id:string){
  const index=designs[id];
- return (index>=9&&index<=12)||index===14?index:0;
+ return (index>=9&&index<=12)||index>=14?index:0;
 }
 function usesInclusions(id:string){
  return id==='orange'||id==='storm'||id==='melon';
@@ -24,12 +26,26 @@ export class CoreMeshes {
   if(!this.thunder)this.thunder=new ThunderAtlas(effect,this.lens);
   return this.thunder;
  }
- flush(){this.thunder?.flush()}
+ private scene?:CoreAtlas;
+ readonly rigs=new Map<string,CoreRig>();
+ private jobs=new Map<string,Promise<void>>();
+ get ready(){return !!this.inclusions&&this.rigs.size===2}
+ characters(effect:EffectAsset){
+  if(!this.scene)this.scene=new CoreAtlas(effect,this.lens);
+  return this.scene;
+ }
+ flush(){this.thunder?.flush();this.scene?.flush()}
  private textureJob:Promise<void>;
  inclusions:Texture2D;
- // One request for the cover, case and arena. A failed download is retryable.
- prepare(id?:string){
-  if(id&&!usesInclusions(id))return Promise.resolve();
+ prepare(id?:string):Promise<void>{
+  if(!id)return Promise.all(['orange','shark','phantom'].map(key=>this.prepare(key))).then(()=>{});
+  if(id==='shark'||id==='phantom'){
+   if(!this.jobs.has(id))this.jobs.set(id,loadCore(id).then(data=>{
+    this.rigs.set(id,decodeCore(data));
+   }).catch(err=>{this.jobs.delete(id);throw err}));
+   return this.jobs.get(id);
+  }
+  if(!usesInclusions(id))return Promise.resolve();
   if(!this.textureJob)this.textureJob=loadInclusions().then(texture=>{
    this.inclusions=texture;
   }).catch(err=>{this.textureJob=null;throw err});
@@ -40,7 +56,7 @@ export class CoreMeshes {
   if(!this.meshes.has(id))this.meshes.set(id,utils.createMesh(modelGeometry(id)));
   return this.meshes.get(id);
  }
- destroy(){this.thunder?.destroy();this.meshes.forEach(mesh=>mesh.destroy())}
+ destroy(){this.thunder?.destroy();this.scene?.destroy();this.rigs.forEach(r=>r.mesh.destroy());this.meshes.forEach(mesh=>mesh.destroy())}
 }
 export class Glass {
  private shell:Material;
@@ -71,6 +87,8 @@ export class Glass {
  private yaw=0;
  private pitch=0;
  private voltage?:Voltage;
+ private motion?:CoreMotion;
+ private rig?:CoreRig;
  private volts=new Vec4();
  private slot=0;
  private previous=-1;
@@ -101,9 +119,17 @@ export class Glass {
  setDesign(id:string){
   // A returning player may see the cover before their bundle has arrived.
   const textured=usesInclusions(id);
-  const index=textured&&!this.library?.inclusions?0:(designs[id]??0);
+  const rig=this.library?.rigs.get(id);
+  const pending=(textured&&!this.library?.inclusions)||(designs[id]>=15&&!rig);
+  const index=pending?0:(designs[id]??0);
   if(index===this.params.x)return;
   if(textured&&index)this.mat.setProperty('inclusions',this.library.inclusions);
+  this.rig=rig;
+  this.motion=rig?new CoreMotion():undefined;
+  if(this.motion){
+   this.motion.reset(this.slot);this.previous=-1;this.hold=0;
+   this.mat.setProperty('arcMap',this.library.characters(this.effect).texture);
+  }
   if(id==='thunder'){
    this.voltage=new Voltage();
    this.voltage.reset(this.slot);
@@ -142,7 +168,7 @@ export class Glass {
  }
  reset(slot:number){
   this.slot=slot;
-  this.voltage?.reset(slot);
+  this.voltage?.reset(slot);this.motion?.reset(slot);
   this.previous=-1;this.hold=0;
   this.flow.set(.8+slot*1.63,0,0,0);
   this.params.z=this.params.w=0;
@@ -150,7 +176,17 @@ export class Glass {
   this.mat.setProperty('params',this.params);
   this.mat.setProperty('flow',this.flow);
  }
- fire(charge:number){this.voltage?.fire(charge)}
+ impact(strength:number){
+  if(this.params.x===15)this.motion?.punch(strength);
+ }
+ fire(charge:number){this.voltage?.fire(charge);this.motion?.fire(charge)}
+ private drawCharacter(dt:number,aim:number,detail:boolean,flash=0){
+  const s=this.motion;
+  s.advance(dt,aim,flash);
+  this.library.characters(this.effect).draw(this.mat,this.rig,this.params.x===15,s,this.host?.node,detail,this.yaw,this.pitch);
+  this.flow.set(s.clock,s.power,s.reach,0);
+  this.mat.setProperty('flow',this.flow);
+ }
  private drawThunder(dt:number,aim:number,detail:boolean){
   const state=this.voltage;
   state.advance(dt,aim);
@@ -162,12 +198,14 @@ export class Glass {
   this.library.arcs(this.effect).draw(this.mat,state,this.host?.node,this.slot,detail,yaw,pitch);
  }
  showcase(time:number,i:number,pressed=0){
-  if(this.voltage){
+  if(this.voltage||this.motion){
    const dt=this.previous<0?0:Math.min(.05,Math.max(0,time-this.previous));
    this.previous=time;
-   if(pressed>0)this.hold=Math.min(1,this.hold+dt);
+   if(pressed<0)this.hold=0;
+   else if(pressed>0)this.hold=Math.min(1,this.hold+dt);
    else if(this.hold){this.fire(this.hold);this.hold=0}
-   this.drawThunder(dt,this.hold,true);
+   if(this.motion)this.drawCharacter(dt,this.hold,true);
+   else this.drawThunder(dt,this.hold,true);
    return;
   }
   if(this.params.x>=9&&this.params.x<=12){
@@ -181,7 +219,8 @@ export class Glass {
   this.animate(24*Math.sin(this.flow.x*.44));
  }
  roll(dt:number,x:number,y:number,spin:number,flash:number,skill:number,charge=0){
-  if(this.voltage&&!skill)this.drawThunder(dt,charge,false);
+  if(this.motion&&!skill)this.drawCharacter(dt,charge,false,flash);
+  else if(this.voltage&&!skill)this.drawThunder(dt,charge,false);
   else{
    stir(this.flow,dt,x,y,spin,flash);
    this.mat.setProperty('flow',this.flow);

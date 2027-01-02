@@ -1,4 +1,4 @@
-import {assetManager, AssetManager, resources, Texture2D} from 'cc';
+import {BufferAsset,assetManager, AssetManager, resources, Texture2D} from 'cc';
 import {Venue} from './Dynamics';
 
 // The classroom and its music are part of the main package. The first
@@ -30,7 +30,13 @@ function textures(pack:AssetManager.Bundle,names:string[]):Promise<Texture2D[]>{
  });
 }
 
-// Only the three textured reward cores require the collection bundle.
+export async function loadCore(id:string){
+ const pack=await bundle('collection');
+ return new Promise<ArrayBuffer>((resolve,reject)=>{
+  pack.load(id,BufferAsset,(err,asset)=>err?reject(err):resolve(asset.buffer()));
+ });
+}
+
 export async function loadInclusions(){
  const [texture]=await textures(await bundle('collection'),['inclusions']);
  return texture;

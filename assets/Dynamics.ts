@@ -73,11 +73,23 @@ export function collide(a:Body,b:Body,heavy:Body|null,hit:Contact,defense=0,redD
  if(v<=0)return;
  // Softer low-speed taps, lively high-speed rebounds, limited tangential friction.
  const impulse=(1.55+.39*Math.min(1,v/480))*v/(m+n);
- const slip=(a.vy-b.vy)*x-(a.vx-b.vx)*y+R*(a.spin+b.spin);
+ const lateral=(a.vy-b.vy)*x-(a.vx-b.vx)*y;
+ const slip=lateral+R*(a.spin+b.spin);
  const tangent=Math.max(-.055*impulse,Math.min(.055*impulse,slip/(3.5*(m+n))));
  const ix=x*impulse-y*tangent,iy=y*impulse+x*tangent;
  const da=1-(a.red===0?defense:typeof redDefense==='number'?redDefense:redDefense(a));
  const db=1-(b.red===0?defense:typeof redDefense==='number'?redDefense:redDefense(b));
+ // Arcade recoil against the desk, separate from the pair impulse. Fade out
+ // for glancing blows, moving targets and heavy strikers. Leave the victim alone.
+ if(v>480){
+  const fromA=va>=-vb,ratio=fromA?m/n:n/m;
+  const direct=Math.max(0,1-(lateral/v)**2);
+  const still=Math.max(0,1-5*speed(fromA?b:a)/v);
+  const weight=Math.max(0,1-Math.abs(ratio-1)*2);
+  const kick=(.03*v+Math.min(320,.19*v))*Math.min(1,(v-480)/320)*direct*still*weight;
+  if(fromA){a.vx-=x*kick*da;a.vy-=y*kick*da}
+  else{b.vx+=x*kick*db;b.vy+=y*kick*db}
+ }
  a.vx-=ix*n*da;a.vy-=iy*n*da;b.vx+=ix*m*db;b.vy+=iy*m*db;
  a.spin-=2.5*tangent*n/R*da;b.spin-=2.5*tangent*m/R*db;
  hit(va>=-vb?b:a,va>=-vb?a:b,v,(a.x+b.x)/2,(a.y+b.y)/2);
